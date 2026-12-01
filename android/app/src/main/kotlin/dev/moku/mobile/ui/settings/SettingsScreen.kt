@@ -70,7 +70,12 @@ import dev.moku.mobile.ui.theme.MokuSpacing
 import dev.moku.mobile.ui.theme.MokuText
 import dev.moku.mobile.ui.theme.MokuTheme
 import dev.moku.mobile.ui.theme.ThemeController
+import dev.moku.mobile.core.AppRestart
+import dev.moku.mobile.core.StartupNotice
+import dev.moku.mobile.library.RestoreResult
 import kotlinx.coroutines.Dispatchers
+import kotlinx.coroutines.NonCancellable
+import kotlinx.coroutines.delay
 import kotlinx.coroutines.launch
 import kotlinx.coroutines.withContext
 
@@ -415,36 +420,63 @@ private fun BackupPage(onBack: () -> Unit) {
     val context = LocalContext.current
     val scope = rememberCoroutineScope()
     var confirmRestore by remember { mutableStateOf(false) }
+    var restoring by remember { mutableStateOf(false) }
     val backup = remember { LocalBackupManager(context) }
 
     val exportLauncher = rememberLauncherForActivityResult(ActivityResultContracts.CreateDocument("application/octet-stream")) { uri: Uri? ->
             if (uri != null) scope.launch {
-                val bytes = backup.exportTo(uri)
-                MokuToast.show("Backup saved (${formatBytes(bytes)})")
+                runCatching { backup.exportTo(uri) }
+                    .onSuccess { MokuToast.show("Backup saved (${formatBytes(it)})") }
+                    .onFailure { MokuToast.show("Couldn't save the backup: ${it.message ?: it.javaClass.simpleName}", long = true) }
             }
     }
     val importLauncher = rememberLauncherForActivityResult(ActivityResultContracts.OpenDocument()) { uri: Uri? ->
             confirmRestore = false
-            if (uri != null) scope.launch {
-                backup.importFrom(uri)
-                MokuToast.show("Library restored")
+            if (uri != null && !restoring) scope.launch {
+                restoring = true
+                // Leaving the page mustn't stop a restore halfway, or skip the restart it needs.
+                withContext(NonCancellable) {
+                    when (val result = backup.restore(uri)) {
+                        is RestoreResult.Rejected -> MokuToast.show(result.message, long = true)
+                        is RestoreResult.Restored -> {
+                            MokuToast.show(result.message, long = true)
+                            if (result.restartRequired) {
+                                result.afterRestart?.let { StartupNotice.post(context, it) }
+                                delay(4_000)
+                                AppRestart.restart(context)
+                            }
+                        }
+                    }
+                }
+                restoring = false
             }
     }
 
     SettingsPage("Backup & restore", onBack = onBack) {
             item {
-                SettingsGroup(footer = "Backups hold your library, folders, reading progress and filters.") {
+                SettingsGroup(footer = "Backups hold your library, folders, reading progress and filters. Restore takes a backup made by Moku on a phone, or a Tsunagu server backup (.db) from another device such as your computer. A Mihon or Tachiyomi backup (.tachibk) is added to your library.") {
                     SettingsRow("Create backup", icon = R.drawable.ph_upload_simple_light, subtitle = "Save a copy to a file you choose", chevron = true) {
                         exportLauncher.launch("moku_backup.db")
                     }
                     GroupDivider()
                     SettingsRow(
-                        if (confirmRestore) "Pick a backup to restore" else "Restore backup",
+                        when {
+                            restoring -> "Restoring…"
+                            confirmRestore -> "Pick a backup to restore"
+                            else -> "Restore backup"
+                        },
                         icon = R.drawable.ph_download_simple_light,
-                        subtitle = if (confirmRestore) "Your current library will be replaced" else "Replace your library with a backup",
+                        subtitle = when {
+                            restoring -> "Keep Moku open until it finishes"
+                            confirmRestore -> "Your current library will be replaced"
+                            else -> "From a phone backup or a Tsunagu server backup"
+                        },
                         danger = confirmRestore,
-                        chevron = true,
+                        chevron = !restoring,
                     ) {
+                        // The picker shows every file: many report .db and .tachibk files as a generic type or none at
+                        // all, so narrowing it would hide them. What the file holds decides what happens to it.
+                        if (restoring) return@SettingsRow
                         if (confirmRestore) importLauncher.launch(arrayOf("*/*")) else confirmRestore = true
                     }
                 }

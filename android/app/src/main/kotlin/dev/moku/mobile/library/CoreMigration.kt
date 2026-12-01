@@ -56,5 +56,10 @@ object CoreMigration {
         if (left == 0) prefs.edit { putBoolean(DONE, true) }
     }
 
+    /** Moves the phone database's titles again on the next launch, after a phone backup replaced it. */
+    fun reset(context: Context) {
+        context.getSharedPreferences(PREFS, Context.MODE_PRIVATE).edit { clear() }
+    }
+
     private const val TAG = "CoreMigration"
 }
