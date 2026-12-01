@@ -3,15 +3,83 @@ package dev.moku.mobile.library
 import android.content.ContentValues
 import android.content.Context
 import android.database.Cursor
+import android.database.DatabaseUtils
 import android.database.sqlite.SQLiteDatabase
+import android.database.sqlite.SQLiteDatabaseLockedException
+import android.database.sqlite.SQLiteDiskIOException
+import android.database.sqlite.SQLiteException
+import android.database.sqlite.SQLiteFullException
 import android.database.sqlite.SQLiteOpenHelper
+import android.util.Log
+import dev.moku.mobile.core.StartupNotice
+import java.io.File
+import java.text.SimpleDateFormat
+import java.util.Date
+import java.util.Locale
+
+/** The file holds tables this app didn't create, such as another app's database copied over it. */
+class ForeignDatabaseException(tables: List<String>) :
+    SQLiteException("Not a Moku library database (it already has ${tables.take(5).joinToString()})")
+
+/** The file comes from a newer Moku than this one. */
+class NewerDatabaseException(oldVersion: Int, newVersion: Int) :
+    SQLiteException("The library database is version $oldVersion; this Moku only knows up to $newVersion")
 
 /** Plain SQLite: Room's annotation processor can't read the metadata our Kotlin version emits. */
 class LocalLibraryDatabase private constructor(context: Context) :
-    SQLiteOpenHelper(context.applicationContext, "moku_local_library.db", null, VERSION) {
-    private val filesDir = context.applicationContext.filesDir
+    SQLiteOpenHelper(context.applicationContext, NAME, null, VERSION) {
+    private val app = context.applicationContext
+    private val filesDir = app.filesDir
+
+    // A database that fails to open fails on every launch, and takes the screens that could undo it with it. So
+    // a file that can't be opened as a Moku library is set aside, kept for recovery, and the library starts empty.
+    override fun getWritableDatabase(): SQLiteDatabase = synchronized(this) {
+        try {
+            super.getWritableDatabase()
+        } catch (e: SQLiteException) {
+            if (!recoverable(e)) throw e
+            setAside(e)
+            super.getWritableDatabase()
+        }
+    }
+
+    override fun getReadableDatabase(): SQLiteDatabase = synchronized(this) {
+        try {
+            super.getReadableDatabase()
+        } catch (e: SQLiteException) {
+            if (!recoverable(e)) throw e
+            setAside(e)
+            super.getReadableDatabase()
+        }
+    }
+
+    /** Opens without setting the file aside, for checking a just-restored backup. */
+    internal fun openStrict(): SQLiteDatabase = synchronized(this) { super.getWritableDatabase() }
+
+    // A full disk or a busy file says nothing about the file itself; setting the library aside then would lose it.
+    private fun recoverable(e: SQLiteException) =
+        e !is SQLiteFullException && e !is SQLiteDatabaseLockedException && e !is SQLiteDiskIOException
+
+    private fun setAside(cause: SQLiteException) {
+        Log.e(TAG, "library database can't be opened; setting it aside", cause)
+        close()
+        val file = app.getDatabasePath(NAME)
+        val stamp = SimpleDateFormat("yyyyMMdd-HHmmss", Locale.US).format(Date())
+        val aside = File(file.parentFile, "$NAME.broken-$stamp")
+        if (file.exists() && !file.renameTo(aside)) file.delete()
+        deleteSidecars(file)
+        StartupNotice.post(
+            app,
+            "Moku couldn't open its library database, so it started a fresh one. The old file was kept as ${aside.name}.",
+        )
+    }
 
     override fun onCreate(db: SQLiteDatabase) {
+        // Version 0 with tables already in it is someone else's database, such as a Tsunagu snapshot an older
+        // Moku restored over this file; creating ours on top of it would fail halfway, on every launch.
+        val existing = userTables(db)
+        if (existing.isNotEmpty()) throw ForeignDatabaseException(existing)
+        db.execSQL("PRAGMA application_id = $APPLICATION_ID")
         db.execSQL(
             """CREATE TABLE library_media (
                 originId TEXT NOT NULL, mediaId TEXT NOT NULL, contentType TEXT NOT NULL,
@@ -155,10 +223,22 @@ class LocalLibraryDatabase private constructor(context: Context) :
     }
 
     override fun onUpgrade(db: SQLiteDatabase, oldVersion: Int, newVersion: Int) {
+        db.execSQL("PRAGMA application_id = $APPLICATION_ID")
         if (oldVersion < 2) createV2Tables(db)
         if (oldVersion < 3) createV3Tables(db)
         if (oldVersion < 4) createServerTables(db)
         if (oldVersion in 4..5) dropServerCopy(db)
+    }
+
+    override fun onDowngrade(db: SQLiteDatabase, oldVersion: Int, newVersion: Int) {
+        throw NewerDatabaseException(oldVersion, newVersion)
+    }
+
+    override fun onOpen(db: SQLiteDatabase) {
+        // Libraries created before the id was set get it here, so their backups are recognised too.
+        if (!db.isReadOnly && DatabaseUtils.longForQuery(db, "PRAGMA application_id", null) == 0L) {
+            db.execSQL("PRAGMA application_id = $APPLICATION_ID")
+        }
     }
 
     override fun onConfigure(db: SQLiteDatabase) {
@@ -166,7 +246,16 @@ class LocalLibraryDatabase private constructor(context: Context) :
     }
 
     companion object {
-        private const val VERSION = 6
+        const val VERSION = 6
+        const val NAME = "moku_local_library.db"
+
+        /**
+         * `PRAGMA application_id` of a Moku phone library: "MOKU" in ASCII (0x4D4F4B55). It tells a phone backup
+         * apart from other SQLite files, Tsunagu's among them, which leave it at 0.
+         */
+        const val APPLICATION_ID = 0x4D4F4B55
+
+        private const val TAG = "LocalLibraryDatabase"
 
         @Volatile private var instance: LocalLibraryDatabase? = null
 
@@ -174,9 +263,23 @@ class LocalLibraryDatabase private constructor(context: Context) :
             instance ?: LocalLibraryDatabase(context).also { instance = it }
         }
 
-        /** For [LocalBackupManager.importFrom]: drops the cached handle after the underlying file is replaced. */
+        /** For [LocalBackupManager]: closes and drops the cached handle before the underlying file is replaced. */
         fun resetInstance() {
-            synchronized(this) { instance = null }
+            synchronized(this) {
+                instance?.close()
+                instance = null
+            }
+        }
+
+        /** Tables other than SQLite's and Android's own bookkeeping. */
+        internal fun userTables(db: SQLiteDatabase): List<String> =
+            db.rawQuery(
+                "SELECT name FROM sqlite_master WHERE type = 'table' AND name NOT LIKE 'sqlite_%' AND name != 'android_metadata'",
+                null,
+            ).use { c -> buildList { while (c.moveToNext()) add(c.getString(0)) } }
+
+        internal fun deleteSidecars(file: File) {
+            for (suffix in listOf("-wal", "-shm", "-journal")) File(file.path + suffix).delete()
         }
     }
 }

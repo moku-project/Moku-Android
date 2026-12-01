@@ -79,6 +79,9 @@ import okhttp3.OkHttpClient
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.delay
 import kotlinx.coroutines.launch
+import kotlinx.coroutines.withContext
+import dev.moku.mobile.core.StartupNotice
+import dev.moku.mobile.library.LocalLibraryDatabase
 
 class MainActivity : ComponentActivity() {
     private fun isOnline(): Boolean {
@@ -138,6 +141,15 @@ class MainActivity : ComponentActivity() {
                 .diskCache { DiskCache.Builder().directory(cacheDir.resolve("image_cache")).maxSizeBytes(512L * 1024 * 1024).build() }
                 .build(),
         )
+        lifecycleScope.launch {
+            // Opening the library database now sets a broken one aside before any screen needs it.
+            val notice = withContext(Dispatchers.IO) {
+                runCatching { LocalLibraryDatabase.get(this@MainActivity).writableDatabase }
+                    .onFailure { Log.e("MainActivity", "opening the library database failed", it) }
+                StartupNotice.take(this@MainActivity)
+            }
+            if (notice != null) MokuToast.show(notice, action = "OK") {}
+        }
         lifecycleScope.launch(Dispatchers.IO) {
             runCatching { TsunaguCore.start(this@MainActivity) }
                 .onFailure { Log.e("MainActivity", "starting Tsunagu core failed", it) }
