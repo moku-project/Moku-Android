@@ -9,7 +9,11 @@ import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.padding
+import androidx.compose.foundation.layout.size
+import androidx.compose.material3.Icon
 import androidx.compose.material3.Text
+import androidx.compose.ui.res.painterResource
+import androidx.compose.ui.unit.dp
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
@@ -35,6 +39,7 @@ import dev.moku.mobile.remote.str
 import dev.moku.mobile.remote.strOrNull
 import dev.moku.mobile.repository.LocalRepositoryManager
 import dev.moku.mobile.sync.ServerSync
+import dev.moku.mobile.sync.SyncApi
 import dev.moku.mobile.ui.components.MokuToast
 import dev.moku.mobile.ui.theme.MokuSpacing
 import dev.moku.mobile.ui.theme.MokuText
@@ -43,6 +48,7 @@ import kotlinx.coroutines.delay
 import kotlinx.coroutines.launch
 import kotlinx.serialization.json.JsonArray
 import kotlinx.serialization.json.JsonObject
+import kotlinx.serialization.json.JsonPrimitive
 import kotlinx.serialization.json.buildJsonObject
 import kotlinx.serialization.json.jsonArray
 import kotlinx.serialization.json.jsonObject
@@ -50,15 +56,20 @@ import kotlinx.serialization.json.jsonPrimitive
 import kotlinx.serialization.json.put
 
 private data class Peer(val node: String, val name: String, val online: Boolean, val lastSeenAt: Long?)
-private data class Nearby(val node: String, val name: String, val address: String, val paired: Boolean)
+private data class Nearby(val node: String, val name: String, val address: String, val addresses: List<String>, val paired: Boolean)
 private data class Missing(val packageName: String, val name: String, val lang: String, val contentType: String, val repository: String, val titles: Int, val examples: List<String>)
-private data class Status(val name: String?, val peers: List<Peer>, val pendingTitles: Int, val missing: List<Missing>)
+private data class Status(val name: String?, val peers: List<Peer>, val pendingTitles: Int, val missing: List<Missing>, val listenProblem: String?)
 private data class Preview(val node: String, val name: String, val newTitles: Int, val sentTitles: Int, val readChapters: Int, val mergingFolders: List<String>)
 private data class Target(val name: String?, val addresses: List<String>)
 
-private const val STATUS = """node name pendingTitles
+private const val STATUS_OLD = """node name pendingTitles
     peers { node name online lastSeenAt }
     missingExtensions { packageName name lang contentType repository titles examples }"""
+
+// Tsunagu 0.8.2 and later; SyncApi falls back to STATUS_OLD for older servers.
+private const val STATUS_NEW = "$STATUS_OLD\n    syncPort listenProblem"
+
+private const val PREVIEW_FIELDS = "node name newTitles sentTitles readChapters mergingFolders"
 
 private fun JsonObject.toStatus() = Status(
     name = strOrNull("name"),
@@ -70,20 +81,17 @@ private fun JsonObject.toStatus() = Status(
         Missing(it.str("packageName"), it.str("name"), it.str("lang"), it.str("contentType"), it.str("repository"), it.str("titles").toInt(),
             (it["examples"] as JsonArray).map { e -> e.jsonPrimitive.content })
     },
+    listenProblem = strOrNull("listenProblem")?.takeIf { it.isNotBlank() },
 )
 
-private fun plural(n: Int, one: String, many: String) = if (n == 1) "1 $one" else "$n $many"
+private fun JsonObject.toPreview() = Preview(
+    str("node"), str("name"), str("newTitles").toInt(), str("sentTitles").toInt(), str("readChapters").toInt(),
+    (this["mergingFolders"] as JsonArray).map { f -> f.jsonPrimitive.content },
+)
 
-// A firewall drops the connection silently, so a timeout is the only sign of it; name the port to open.
-private fun pairFailure(error: Throwable?, name: String?, address: String?): String {
-    val message = error?.message.orEmpty()
-    val unreachable = listOf("deadline exceeded", "i/o timeout", "connection refused", "no route to host", "network is unreachable")
-        .any { message.contains(it, ignoreCase = true) }
-    if (message.isNotEmpty() && !unreachable) return message
-    val who = name ?: "that device"
-    val port = address?.let { Uri.parse(it).port }?.takeIf { it > 0 } ?: 6008
-    return "Couldn't reach $who. Check it's on the same Wi-Fi and that its firewall lets in port $port."
-}
+private fun JsonArray.strings() = map { it.jsonPrimitive.content }
+
+private fun plural(n: Int, one: String, many: String) = if (n == 1) "1 $one" else "$n $many"
 
 // Changing text mid-typing makes the keyboard drop characters, so what's typed is kept as is and only drawn
 // like the other device shows it: capitals, with a space after the first four.
@@ -129,8 +137,14 @@ internal fun SyncPage(onBack: () -> Unit) {
     var confirmRemove by remember { mutableStateOf<String?>(null) }
     var installing by remember { mutableStateOf<Set<String>>(emptySet()) }
 
+    // Calls that answer with the status ask for the newer fields, and leave them out for an older core.
+    suspend fun statusCall(operation: String, field: String, variables: JsonObject? = null): Status {
+        suspend fun run(fields: String) = Core.query(context, operation.replace("%STATUS%", fields), variables)[field]!!.jsonObject.toStatus()
+        return SyncApi.withFallback(Core.ready(context).baseUrl, { run(STATUS_NEW) }, { run(STATUS_OLD) })
+    }
+
     suspend fun load() {
-        runCatching { Core.query(context, "query Sync { syncStatus { $STATUS } }")["syncStatus"]!!.jsonObject.toStatus() }
+        runCatching { statusCall("query Sync { syncStatus { %STATUS% } }", "syncStatus") }
             .onSuccess { status = it; loadError = null }
             .onFailure { loadError = it.message ?: "Moku's sync service isn't running" }
     }
@@ -139,8 +153,12 @@ internal fun SyncPage(onBack: () -> Unit) {
         if (scanning) return
         scanning = true
         runCatching {
-            Core.query(context, "query Nearby { syncNearby { node name address paired } }")["syncNearby"]!!.jsonArray.map { it.jsonObject }
-                .map { Nearby(it.str("node"), it.str("name"), it.str("address"), it.str("paired") == "true") }
+            suspend fun run(fields: String) = Core.query(context, "query Nearby { syncNearby { $fields } }")["syncNearby"]!!.jsonArray.map { it.jsonObject }
+                .map {
+                    val addresses = (it["addresses"] as? JsonArray)?.strings().orEmpty()
+                    Nearby(it.str("node"), it.str("name"), it.str("address"), SyncApi.addressList(it.str("address"), addresses), it.str("paired") == "true")
+                }
+            SyncApi.withFallback(Core.ready(context).baseUrl, { run("node name address addresses paired") }, { run("node name address paired") })
         }.onSuccess { nearby = it }
         scanning = false
     }
@@ -160,10 +178,39 @@ internal fun SyncPage(onBack: () -> Unit) {
         if (name.isEmpty() || busy) return@launch
         busy = true
         runCatching {
-            Core.query(context, "mutation Name(\$n: String!) { setSyncDeviceName(name: \$n) { $STATUS } }", buildJsonObject { put("n", name) })
-        }.onSuccess { status = it["setSyncDeviceName"]!!.jsonObject.toStatus(); renaming = false; SyncNsd.advertise() }
+            statusCall("mutation Name(\$n: String!) { setSyncDeviceName(name: \$n) { %STATUS% } }", "setSyncDeviceName", buildJsonObject { put("n", name) })
+        }.onSuccess { status = it; renaming = false; SyncNsd.advertise() }
             .onFailure { MokuToast.show(it.message ?: "Couldn't save the name") }
         busy = false
+    }
+
+    /** The preview and the address that answered. Newer cores try every address at once; older ones one at a time. */
+    suspend fun previewAddresses(addresses: List<String>, code: String): Pair<Preview, String> {
+        val first = addresses.first()
+        val new: suspend () -> Pair<Preview, String> = {
+            val it = Core.query(
+                context,
+                "mutation Preview(\$a: String!, \$c: String!, \$addresses: [String!]) { previewSyncPeer(address: \$a, code: \$c, addresses: \$addresses) { address $PREVIEW_FIELDS } }",
+                buildJsonObject { put("a", first); put("c", code); put("addresses", JsonArray(addresses.map(::JsonPrimitive))) },
+            )["previewSyncPeer"]!!.jsonObject
+            it.toPreview() to (it.strOrNull("address")?.takeIf { a -> a.isNotBlank() } ?: first)
+        }
+        val old: suspend () -> Pair<Preview, String> = old@{
+            var last: Throwable? = null
+            for (address in addresses) {
+                val result = runCatching {
+                    Core.query(
+                        context,
+                        "mutation Preview(\$a: String!, \$c: String!) { previewSyncPeer(address: \$a, code: \$c) { $PREVIEW_FIELDS } }",
+                        buildJsonObject { put("a", address); put("c", code) },
+                    )["previewSyncPeer"]!!.jsonObject.toPreview() to address
+                }
+                result.onSuccess { return@old it }
+                last = result.exceptionOrNull()
+            }
+            throw last ?: IllegalStateException("No address to try")
+        }
+        return SyncApi.withFallback(Core.ready(context).baseUrl, new, old)
     }
 
     fun previewAt(t: Target, pairingCode: String) = scope.launch {
@@ -172,24 +219,9 @@ internal fun SyncPage(onBack: () -> Unit) {
         pairError = null
         val clean = pairingCode.filter { it.isLetterOrDigit() }.uppercase()
         // A desktop has several addresses; the first one this phone can reach is the one to pair with.
-        var last: Throwable? = null
-        for (address in t.addresses) {
-            val result = runCatching {
-                Core.query(
-                    context,
-                    "mutation Preview(\$a: String!, \$c: String!) { previewSyncPeer(address: \$a, code: \$c) { node name newTitles sentTitles readChapters mergingFolders } }",
-                    buildJsonObject { put("a", address); put("c", clean) },
-                )["previewSyncPeer"]!!.jsonObject
-            }
-            result.onSuccess {
-                preview = Preview(it.str("node"), it.str("name"), it.str("newTitles").toInt(), it.str("sentTitles").toInt(),
-                    it.str("readChapters").toInt(), (it["mergingFolders"] as JsonArray).map { f -> f.jsonPrimitive.content }) to address
-                codeInput = clean
-            }
-            if (result.isSuccess) break
-            last = result.exceptionOrNull()
-        }
-        if (preview == null) pairError = pairFailure(last, t.name, t.addresses.firstOrNull())
+        runCatching { previewAddresses(t.addresses, clean) }
+            .onSuccess { preview = it; codeInput = clean }
+            .onFailure { pairError = SyncApi.pairFailure(it, t.name, t.addresses.firstOrNull()) }
         busy = false
     }
 
@@ -198,11 +230,24 @@ internal fun SyncPage(onBack: () -> Unit) {
         if (busy) return@launch
         busy = true
         pairError = null
+        val all = SyncApi.addressList(address, target?.addresses.orEmpty())
         runCatching {
-            Core.query(
-                context,
-                "mutation Pair(\$a: String!, \$c: String!, \$n: ID!) { connectSyncPeer(address: \$a, code: \$c, node: \$n) { name } }",
-                buildJsonObject { put("a", address); put("c", codeInput); put("n", p.node) },
+            SyncApi.withFallback(
+                Core.ready(context).baseUrl,
+                {
+                    Core.query(
+                        context,
+                        "mutation Pair(\$a: String!, \$c: String!, \$n: ID!, \$addresses: [String!]) { connectSyncPeer(address: \$a, code: \$c, node: \$n, addresses: \$addresses) { name } }",
+                        buildJsonObject { put("a", address); put("c", codeInput); put("n", p.node); put("addresses", JsonArray(all.map(::JsonPrimitive))) },
+                    )
+                },
+                {
+                    Core.query(
+                        context,
+                        "mutation Pair(\$a: String!, \$c: String!, \$n: ID!) { connectSyncPeer(address: \$a, code: \$c, node: \$n) { name } }",
+                        buildJsonObject { put("a", address); put("c", codeInput); put("n", p.node) },
+                    )
+                },
             )
         }.onSuccess {
             MokuToast.show("Paired with ${p.name}. Your libraries will merge over the next few seconds.")
@@ -210,7 +255,7 @@ internal fun SyncPage(onBack: () -> Unit) {
             preview = null
             load()
             scan()
-        }.onFailure { pairError = pairFailure(it, p.name, address) }
+        }.onFailure { pairError = SyncApi.pairFailure(it, p.name, address) }
         busy = false
     }
 
@@ -232,8 +277,8 @@ internal fun SyncPage(onBack: () -> Unit) {
     }
 
     fun remove(node: String) = scope.launch {
-        runCatching { Core.query(context, "mutation Unpair(\$n: ID!) { removeSyncPeer(node: \$n) { $STATUS } }", buildJsonObject { put("n", node) }) }
-            .onSuccess { status = it["removeSyncPeer"]!!.jsonObject.toStatus() }
+        runCatching { statusCall("mutation Unpair(\$n: ID!) { removeSyncPeer(node: \$n) { %STATUS% } }", "removeSyncPeer", buildJsonObject { put("n", node) }) }
+            .onSuccess { status = it }
             .onFailure { MokuToast.show(it.message ?: "Couldn't remove the device") }
         confirmRemove = null
     }
@@ -297,6 +342,18 @@ internal fun SyncPage(onBack: () -> Unit) {
                 SettingsRow(s.name, icon = R.drawable.ph_device_mobile_light, subtitle = "Shown on your other devices", value = "Rename") {
                     nameDraft = s.name
                     renaming = true
+                }
+                // Why other devices may not reach this one, such as the sync port being taken; newer cores only.
+                s.listenProblem?.let { problem ->
+                    GroupDivider()
+                    Row(
+                        Modifier.fillMaxWidth().padding(horizontal = MokuSpacing.Sp4 - 2.dp, vertical = 10.dp),
+                        horizontalArrangement = Arrangement.spacedBy(MokuSpacing.Sp2),
+                        verticalAlignment = Alignment.CenterVertically,
+                    ) {
+                        Icon(painterResource(R.drawable.ph_warning_circle_light), contentDescription = null, tint = Danger, modifier = Modifier.size(16.dp))
+                        Text(problem, style = MokuText.meta, color = Danger)
+                    }
                 }
             }
         }
@@ -365,7 +422,7 @@ internal fun SyncPage(onBack: () -> Unit) {
                     nearby.filter { !it.paired }.forEach { d ->
                         GroupDivider()
                         SettingsRow(d.name, icon = R.drawable.ph_plus_light, subtitle = "Nearby", chevron = true) {
-                            target = Target(d.name, listOf(d.address))
+                            target = Target(d.name, d.addresses)
                             codeInput = ""
                             preview = null
                             pairError = null
