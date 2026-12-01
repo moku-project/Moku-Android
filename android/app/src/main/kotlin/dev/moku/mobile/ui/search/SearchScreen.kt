@@ -77,7 +77,15 @@ fun SearchScreen(
     LaunchedEffect(activeType, query, refresh, serverMode) {
         val q = query.trim()
         if (q.isNotEmpty()) delay(500)
-        val rules = filterDao.getAll()
+        // Search still works without the filter when the library database won't open.
+        val rules = try {
+            filterDao.getAll()
+        } catch (e: CancellationException) {
+            throw e
+        } catch (e: Exception) {
+            android.util.Log.w("SearchScreen", "reading filter rules", e)
+            emptyList()
+        }
         val level = ContentFilterController.level
         val targets = types.flatMap { type -> SearchBackends.options(context, type).map { it to type } }
         noSources = targets.isEmpty()

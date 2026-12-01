@@ -3,6 +3,7 @@ package dev.moku.mobile.ui.settings
 import dev.moku.mobile.ui.components.pressable
 import android.content.Intent
 import android.net.Uri
+import android.util.Log
 import dev.moku.mobile.ui.components.MokuToast
 import androidx.activity.compose.BackHandler
 import androidx.activity.compose.rememberLauncherForActivityResult
@@ -73,6 +74,8 @@ import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.launch
 import kotlinx.coroutines.withContext
 
+private const val TAG = "SettingsScreen"
+
 private val LEVELS = listOf("Off", "Moderate", "Strict")
 private val LEVEL_HINTS = listOf(
     "Nothing is hidden.",
@@ -133,9 +136,11 @@ private fun SettingsRoot(onOpen: (Page) -> Unit, onOpenExtensions: () -> Unit) {
 
     LaunchedEffect(Unit) {
             ContentFilterController.init(context)
-            ruleCount = filterDao.getAll().size
+            // A library database that won't open must not take Settings, where it can be restored, down with it.
+            runCatching { ruleCount = filterDao.getAll().size }.onFailure { Log.w(TAG, "reading filter rules", it) }
             trackers = LocalTrackingRepository(context).getTrackers()
-            usedBytes = withContext(Dispatchers.IO) { LocalStorageManager(context).storageInfo().usedBytes }
+            runCatching { usedBytes = withContext(Dispatchers.IO) { LocalStorageManager(context).storageInfo().usedBytes } }
+                .onFailure { Log.w(TAG, "reading storage use", it) }
     }
 
     SettingsPage("Settings") {
@@ -228,7 +233,11 @@ private fun ContentFilterPage(onBack: () -> Unit) {
     var field by remember { mutableStateOf(FilterField.GENRE) }
     var level by remember { mutableStateOf(ContentBlockLevel.MODERATE) }
 
-    LaunchedEffect(Unit) { rules = dao.getAll() }
+    fun reload() = scope.launch {
+        runCatching { rules = dao.getAll() }.onFailure { MokuToast.show("Couldn't read the filter rules") }
+    }
+
+    LaunchedEffect(Unit) { reload() }
 
     SettingsPage("Content filter", onBack = onBack) {
             item {
@@ -251,7 +260,10 @@ private fun ContentFilterPage(onBack: () -> Unit) {
                                 if (keyword.isBlank()) return@ActionChip
                                 val rule = ContentFilterRule(category = "custom", field = field, keyword = keyword.trim().lowercase(), blockLevel = level)
                                 keyword = ""
-                                scope.launch { dao.add(rule); rules = dao.getAll() }
+                                scope.launch {
+                                    runCatching { dao.add(rule) }.onFailure { MokuToast.show("Couldn't add the rule") }
+                                    reload()
+                                }
                             }
                         }
                         FlowRow(horizontalArrangement = Arrangement.spacedBy(MokuSpacing.Sp2), verticalArrangement = Arrangement.spacedBy(MokuSpacing.Sp2)) {
@@ -284,7 +296,10 @@ private fun ContentFilterPage(onBack: () -> Unit) {
                                     contentDescription = "Remove",
                                     tint = colors.textMuted,
                                     modifier = Modifier.size(30.dp).clip(RoundedCornerShape(MokuRadius.Md)).clickable {
-                                        scope.launch { dao.remove(rule.id); rules = dao.getAll() }
+                                        scope.launch {
+                                            runCatching { dao.remove(rule.id) }.onFailure { MokuToast.show("Couldn't remove the rule") }
+                                            reload()
+                                        }
                                     }.padding(7.dp),
                                 )
                             },
@@ -346,7 +361,7 @@ private fun StoragePage(onBack: () -> Unit) {
     var info by remember { mutableStateOf<LocalStorageInfo?>(null) }
     var confirming by remember { mutableStateOf<String?>(null) }
 
-    LaunchedEffect(Unit) { info = manager.storageInfo() }
+    LaunchedEffect(Unit) { runCatching { info = manager.storageInfo() }.onFailure { MokuToast.show("Couldn't read storage use") } }
 
     SettingsPage("Storage", onBack = onBack) {
             info?.let { storage ->
@@ -381,9 +396,9 @@ private fun StoragePage(onBack: () -> Unit) {
                                     { ActionChip(if (confirm) "Confirm" else "Clear", danger = confirm) {
                                         if (!confirm) confirming = category.key
                                         else scope.launch {
-                                            manager.clearCategory(category.key)
+                                            runCatching { manager.clearCategory(category.key) }.onFailure { MokuToast.show("Couldn't clear ${category.label}") }
                                             confirming = null
-                                            info = manager.storageInfo()
+                                            runCatching { info = manager.storageInfo() }
                                         }
                                     } }
                                 },

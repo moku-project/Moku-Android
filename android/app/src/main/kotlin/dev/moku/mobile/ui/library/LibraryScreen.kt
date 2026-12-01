@@ -80,6 +80,8 @@ import dev.moku.mobile.ui.theme.MokuRadius
 import dev.moku.mobile.ui.theme.MokuSpacing
 import dev.moku.mobile.ui.theme.MokuText
 import dev.moku.mobile.ui.theme.MokuTheme
+import android.util.Log
+import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.launch
 import kotlinx.coroutines.withContext
@@ -171,22 +173,38 @@ fun LibraryScreen(
     }
 
     fun folders(action: suspend () -> Unit) = scope.launch {
-        withContext(Dispatchers.IO) { action() }
+        try {
+            withContext(Dispatchers.IO) { action() }
+        } catch (e: CancellationException) {
+            throw e
+        } catch (e: Exception) {
+            Log.w("LibraryScreen", "changing folders", e)
+            MokuToast.show("Couldn't change folders: ${e.message ?: e.javaClass.simpleName}")
+        }
         reload++
     }
 
     LaunchedEffect(activeType, reload, serverMode, reachable) {
-        data = withContext(Dispatchers.IO) {
-            val items = if (activeType == null) repo.getLibrary() else repo.getLibrary(activeType)
-            val folders = repo.getFolders()
-            LibraryData(
-                items = items,
-                folders = folders,
-                folderMembers = folders.associate { f -> f.id to repo.getFolderContents(f.id).map { it.key }.toSet() },
-                downloaded = device.getDownloads(DownloadStatus.DONE).map { "${it.originId}:${it.mediaId}" }.toSet(),
-                started = repo.getProgressSince(0L).map { "${it.originId}:${it.mediaId}" }.toSet(),
-            )
+        // A library that can't be read shows as empty instead of crashing the app on its first screen.
+        val loaded = try {
+            withContext(Dispatchers.IO) {
+                val items = if (activeType == null) repo.getLibrary() else repo.getLibrary(activeType)
+                val folders = repo.getFolders()
+                LibraryData(
+                    items = items,
+                    folders = folders,
+                    folderMembers = folders.associate { f -> f.id to repo.getFolderContents(f.id).map { it.key }.toSet() },
+                    downloaded = device.getDownloads(DownloadStatus.DONE).map { "${it.originId}:${it.mediaId}" }.toSet(),
+                    started = repo.getProgressSince(0L).map { "${it.originId}:${it.mediaId}" }.toSet(),
+                )
+            }
+        } catch (e: CancellationException) {
+            throw e
+        } catch (e: Exception) {
+            Log.w("LibraryScreen", "loading the library", e)
+            null
         }
+        if (loaded != null) data = loaded
         if (tab != null && data.folders.none { it.id == tab }) selectTab(null)
         loading = false
     }
