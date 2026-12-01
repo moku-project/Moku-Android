@@ -6,11 +6,15 @@ import android.database.sqlite.SQLiteDatabase
 import android.net.Uri
 import android.util.Log
 import dev.moku.mobile.core.Core
+import dev.moku.mobile.remote.str
+import dev.moku.mobile.remote.strOrNull
 import eu.kanade.tachiyomi.network.NetworkHelper
 import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.withContext
 import kotlinx.serialization.json.Json
+import kotlinx.serialization.json.buildJsonObject
+import kotlinx.serialization.json.put
 import kotlinx.serialization.json.contentOrNull
 import kotlinx.serialization.json.jsonObject
 import kotlinx.serialization.json.jsonPrimitive
@@ -21,6 +25,9 @@ import okhttp3.RequestBody.Companion.asRequestBody
 import uy.kohesive.injekt.injectLazy
 import java.io.File
 import java.io.IOException
+import java.text.SimpleDateFormat
+import java.util.Date
+import java.util.Locale
 import java.util.concurrent.TimeUnit
 
 /** What restoring a picked file did. Restoring never throws; every outcome is one of these. */
@@ -49,18 +56,33 @@ sealed interface RestoreResult {
 class LocalBackupManager(private val context: Context) {
     private val network: NetworkHelper by injectLazy()
 
-    /** [destUri] from an `ACTION_CREATE_DOCUMENT` intent result. */
+    /**
+     * Saves a snapshot of the phone's Tsunagu, where the library lives, to [destUri] (from an
+     * `ACTION_CREATE_DOCUMENT` result). It restores through [restore] on this phone or any other Moku or Tsunagu.
+     * Throws when the core can't make one; there's no falling back to the old phone database, which no longer
+     * holds the library.
+     */
     suspend fun exportTo(destUri: Uri): Long = withContext(Dispatchers.IO) {
-        val db = LocalLibraryDatabase.get(context)
-        // A no-op outside WAL mode; keeps the copy complete if that changes.
-        runCatching { db.writableDatabase.execSQL("PRAGMA wal_checkpoint(FULL)") }
-
-        val dbFile = context.getDatabasePath(LocalLibraryDatabase.NAME)
-        val resolver = context.contentResolver
-        val output = resolver.openOutputStream(destUri) ?: throw IOException("Cannot open $destUri for writing")
-        output.use { out -> dbFile.inputStream().use { it.copyTo(out) } }
-        dbFile.length()
+        val made = Core.query(context, "mutation Backup { createDatabaseBackup { name path } }")["createDatabaseBackup"]!!.jsonObject
+        val name = made.str("name")
+        // Tsunagu writes it to <data dir>/backups, and the data dir is filesDir/tsunagu (TsunaguCore).
+        val file = made.strOrNull("path")?.let(::File)?.takeIf { it.isFile }
+            ?: File(context.filesDir, "tsunagu/backups/$name").takeIf { it.isFile }
+            ?: throw IOException("Tsunagu made the backup $name but it isn't where expected")
+        try {
+            val output = context.contentResolver.openOutputStream(destUri) ?: throw IOException("Cannot open $destUri for writing")
+            output.use { out -> file.inputStream().use { it.copyTo(out) } }
+            file.length()
+        } finally {
+            // The user has their copy; another one on the phone only takes space.
+            runCatching {
+                Core.query(context, "mutation Drop(\$n: String!) { deleteDatabaseBackup(name: \$n) }", buildJsonObject { put("n", name) })
+            }.onFailure { Log.w(TAG, "removing the core's copy of $name", it) }
+        }
     }
+
+    /** The file name suggested for a new backup. */
+    fun suggestedName(): String = "moku-backup-${SimpleDateFormat("yyyy-MM-dd", Locale.US).format(Date())}.db"
 
     /** [srcUri] from an `ACTION_OPEN_DOCUMENT` intent result. Goes by what the file holds, not its name. */
     suspend fun restore(srcUri: Uri): RestoreResult = withContext(Dispatchers.IO) {

@@ -454,9 +454,9 @@ private fun BackupPage(onBack: () -> Unit) {
 
     SettingsPage("Backup & restore", onBack = onBack) {
             item {
-                SettingsGroup(footer = "Backups hold your library, folders, reading progress and filters. Restore takes a backup made by Moku on a phone, or a Tsunagu server backup (.db) from another device such as your computer. A Mihon or Tachiyomi backup (.tachibk) is added to your library.") {
-                    SettingsRow("Create backup", icon = R.drawable.ph_upload_simple_light, subtitle = "Save a copy to a file you choose", chevron = true) {
-                        exportLauncher.launch("moku_backup.db")
+                SettingsGroup(footer = "A backup is a Tsunagu server backup (.db) of this phone's library, folders, reading progress and history. Restore one made here or on another device, such as Moku on your computer, or an older Moku phone backup. A Mihon or Tachiyomi backup (.tachibk) is added to your library. Downloads and content filters aren't included.") {
+                    SettingsRow("Create backup", icon = R.drawable.ph_upload_simple_light, subtitle = "Save your library to a file you choose", chevron = true) {
+                        exportLauncher.launch(backup.suggestedName())
                     }
                     GroupDivider()
                     SettingsRow(
