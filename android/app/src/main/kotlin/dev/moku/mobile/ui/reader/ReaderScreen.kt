@@ -31,6 +31,7 @@ import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.res.painterResource
 import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.ui.unit.dp
+import dev.moku.mobile.core.AppScope
 import dev.moku.mobile.R
 import dev.moku.mobile.backend.BackendMedia
 import dev.moku.mobile.backend.BackendPageImage
@@ -171,7 +172,8 @@ fun ReaderScreen(originId: String, mediaId: String, unitId: String, onBack: () -
 
     fun save(id: String, fraction: Float, completed: Boolean, position: Double? = null, duration: Double? = null, page: Int? = null) {
         ReadingSessions.progress(context, originId, mediaId, id, page ?: 0)
-        scope.launch {
+        // On the app scope: the last save comes as the reader or player closes, when this screen's scope is cancelled.
+        AppScope.launch {
             repo.updateProgress(originId, mediaId, id, fraction, completed, position, duration, page)
             if (completed) trackSync.push(originId, mediaId, units)
         }

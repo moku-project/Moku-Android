@@ -46,6 +46,7 @@ import dev.moku.mobile.core.CoreHealth
 import dev.moku.mobile.ui.components.CoreUnavailableBanner
 import androidx.compose.runtime.rememberCoroutineScope
 import dev.moku.mobile.library.CoreBackup
+import dev.moku.mobile.library.CoreLibrary
 import dev.moku.mobile.library.CoreMigration
 import dev.moku.mobile.library.ReadingSessions
 import dev.moku.tsunagu.embedded.Embedded
@@ -176,6 +177,7 @@ class MainActivity : ComponentActivity() {
             ServerSync.check(this@MainActivity)
             if (isOnline()) {
                 runCatching { CoreMigration.run(this@MainActivity) }.onFailure { Log.w("MainActivity", "moving the library into the core failed", it) }
+                runCatching { CoreLibrary(this@MainActivity).flushPendingProgress() }.onFailure { Log.w("MainActivity", "sending queued progress failed", it) }
                 runCatching { MediaCache(this@MainActivity).syncLibrary() }.onFailure { Log.w("MainActivity", "library metadata sync failed", it) }
                 runCatching { TrackSync(this@MainActivity).syncLibrary() }.onFailure { Log.w("MainActivity", "tracker sync failed", it) }
                 AppUpdater.checkQuietly(this@MainActivity)

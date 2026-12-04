@@ -43,6 +43,12 @@ interface LibraryStore {
         /** The page reached, for stores that let other devices resume on it. */
         page: Int? = null,
     )
+
+    /** Marks several chapters read or unread at once; stores with a batch call override this. */
+    suspend fun markRead(originId: String, mediaId: String, unitIds: List<String>, read: Boolean) {
+        unitIds.forEach { updateProgress(originId, mediaId, it, progress = if (read) 1f else 0f, completed = read) }
+    }
+
     suspend fun getProgress(originId: String, mediaId: String, unitId: String): ReadingProgressEntity?
     suspend fun getProgressForMedia(originId: String, mediaId: String): List<ReadingProgressEntity>
     suspend fun nextUnread(originId: String, mediaId: String): ReadingProgressEntity?

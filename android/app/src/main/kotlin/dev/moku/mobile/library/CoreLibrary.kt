@@ -129,24 +129,69 @@ class CoreLibrary(context: Context, private val strict: Boolean = false) : Libra
         durationSeconds: Double?,
         page: Int?,
     ) {
-        write("save your progress", quiet = true) {
-            val id = coreId(originId, mediaId, create = true) ?: return@write
-            val chapter = chapterId(id, originId, mediaId, unitId) ?: return@write
-            // Saving progress never clears "read" on the core, so marking unread has its own call.
-            if (!completed && progress <= 0f) {
-                q("mutation Unread(\$m: ID!, \$c: [ID!]!) { markChaptersRead(mediaId: \$m, chapterIds: \$c, read: false) { id } }",
-                    buildJsonObject { put("m", id); put("c", buildJsonArray { add(kotlinx.serialization.json.JsonPrimitive(chapter)) }) })
-                return@write
+        val pending = PendingProgress(originId, mediaId, unitId, progress, completed, positionSeconds, durationSeconds, page, System.currentTimeMillis())
+        // Queued first, so progress made while the core can't take it (offline, or a chapter it doesn't know yet)
+        // survives the app closing; sent ones are taken off the queue.
+        val queue = parseOrigin(originId)?.let { CoreProgressOutbox(app) }
+        queue?.put(pending)
+        val sent = write("save your progress", quiet = true) { send(pending) } ?: false
+        if (sent) queue?.remove(pending)
+    }
+
+    /** Sends progress saved while the core couldn't take it, oldest first; [mediaId] limits it to one title. */
+    suspend fun flushPendingProgress(originId: String? = null, mediaId: String? = null) {
+        val queue = CoreProgressOutbox(app)
+        val due = queue.all().filter { (originId == null || it.originId == originId) && (mediaId == null || it.mediaId == mediaId) }
+        for (p in due.sortedBy { it.at }) {
+            val sent = try {
+                withContext(Dispatchers.IO) { send(p) }
+            } catch (e: CancellationException) {
+                throw e
+            } catch (e: Exception) {
+                Log.w(TAG, "queued progress still can't be saved", e)
+                false
             }
-            q("""mutation Save(${'$'}m: ID!, ${'$'}c: ID!, ${'$'}p: Float!, ${'$'}done: Boolean, ${'$'}s: Float, ${'$'}d: Float${if (page != null) ", ${'$'}page: Int" else ""}) {
-                    updateReadingProgress(mediaId: ${'$'}m, chapterId: ${'$'}c, progress: ${'$'}p, completed: ${'$'}done, positionSeconds: ${'$'}s, durationSeconds: ${'$'}d${if (page != null) ", page: ${'$'}page" else ""}) { id }
-                }""",
-                buildJsonObject {
-                    put("m", id); put("c", chapter); put("p", progress.toDouble()); put("done", completed)
-                    positionSeconds?.let { put("s", it) }
-                    durationSeconds?.let { put("d", it) }
-                    page?.let { put("page", it) }
-                })
+            if (sent) queue.remove(p) else queue.failed(p)
+        }
+        if (due.isNotEmpty()) recent = null
+    }
+
+    /** False when the core can't place it yet: the title or chapter isn't resolvable right now. */
+    private suspend fun send(p: PendingProgress): Boolean {
+        val id = coreId(p.originId, p.mediaId, create = true) ?: return false
+        val chapter = chapterId(id, p.originId, p.mediaId, p.unitId) ?: return false
+        // Saving progress never clears "read" on the core, so marking unread has its own call.
+        if (!p.completed && p.progress <= 0f) {
+            q("mutation Unread(\$m: ID!, \$c: [ID!]!) { markChaptersRead(mediaId: \$m, chapterIds: \$c, read: false) { id } }",
+                buildJsonObject { put("m", id); put("c", buildJsonArray { add(kotlinx.serialization.json.JsonPrimitive(chapter)) }) })
+            return true
+        }
+        val page = p.page
+        q("""mutation Save(${'$'}m: ID!, ${'$'}c: ID!, ${'$'}p: Float!, ${'$'}done: Boolean, ${'$'}s: Float, ${'$'}d: Float${if (page != null) ", ${'$'}page: Int" else ""}) {
+                updateReadingProgress(mediaId: ${'$'}m, chapterId: ${'$'}c, progress: ${'$'}p, completed: ${'$'}done, positionSeconds: ${'$'}s, durationSeconds: ${'$'}d${if (page != null) ", page: ${'$'}page" else ""}) { id }
+            }""",
+            buildJsonObject {
+                put("m", id); put("c", chapter); put("p", p.progress.toDouble()); put("done", p.completed)
+                p.positionSeconds?.let { put("s", it) }
+                p.durationSeconds?.let { put("d", it) }
+                page?.let { put("page", it) }
+            })
+        return true
+    }
+
+    /** One call for the whole selection, instead of a request per chapter. */
+    override suspend fun markRead(originId: String, mediaId: String, unitIds: List<String>, read: Boolean) {
+        if (unitIds.isEmpty()) return
+        write(if (read) "mark them read" else "mark them unread") {
+            val id = coreId(originId, mediaId, create = true) ?: return@write
+            // Chapters the source added since the core last looked: one refresh brings them all in.
+            unitIds.firstOrNull { it !in chapters(id) }?.let { chapterId(id, originId, mediaId, it) }
+            val known = chapters(id)
+            val ids = unitIds.mapNotNull { known[it] }
+            if (ids.size < unitIds.size) Log.w(TAG, "${unitIds.size - ids.size} chapters aren't on the core; not marked")
+            if (ids.isEmpty()) return@write
+            q("mutation Mark(\$m: ID!, \$c: [ID!]!, \$r: Boolean!) { markChaptersRead(mediaId: \$m, chapterIds: \$c, read: \$r) { id } }",
+                buildJsonObject { put("m", id); put("c", buildJsonArray { ids.forEach { add(kotlinx.serialization.json.JsonPrimitive(it)) } }); put("r", read) })
         }
     }
 

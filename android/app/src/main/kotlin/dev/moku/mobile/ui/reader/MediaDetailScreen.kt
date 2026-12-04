@@ -71,6 +71,8 @@ import dev.moku.mobile.backend.BackendMedia
 import dev.moku.mobile.backend.BackendUnit
 import dev.moku.mobile.backend.LocalBackendFactory
 import dev.moku.mobile.backend.MediaContentType
+import dev.moku.mobile.core.AppScope
+import dev.moku.mobile.library.CoreLibrary
 import dev.moku.mobile.library.DownloadQueueManager
 import dev.moku.mobile.library.DownloadStatus
 import dev.moku.mobile.library.LocalLibraryRepository
@@ -254,6 +256,8 @@ fun MediaDetailScreen(
                 DetailState(loading = false, error = t.message ?: "Couldn't load this title")
             }
         }
+        // The source just answered, so the core can place chapters it didn't know when progress on them was saved.
+        (repo as? CoreLibrary)?.takeIf { state.error == null }?.let { lib -> AppScope.launch { lib.flushPendingProgress(originId, mediaId) } }
         // The chapter list carries the server's id for the title, which saves asking for it again.
         val serverMediaId = state.units.firstOrNull()?.mediaId
         if (ServerOrigin.isServer(originId) && !state.refreshing && serverMediaId != null) {
@@ -371,8 +375,9 @@ fun MediaDetailScreen(
         if (entries.isNotEmpty()) MokuToast.show("Deleted ${entries.size} download${if (entries.size == 1) "" else "s"}")
     }
 
+    // The write runs on the app scope, so leaving the page halfway through a long series doesn't stop it partway.
     fun mark(units: List<BackendUnit>, read: Boolean) = scope.launch {
-        units.forEach { repo.updateProgress(originId, mediaId, it.id, progress = if (read) 1f else 0f, completed = read) }
+        AppScope.launch { repo.markRead(originId, mediaId, units.map { it.id }, read) }.join()
         refreshLocal()
         if (read && tracks.isNotEmpty()) tracks = trackSync.push(originId, mediaId, state.units)
     }
