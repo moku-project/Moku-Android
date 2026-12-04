@@ -54,11 +54,12 @@ class ExtensionHost(private val context: Context) : ExtensionServiceGrpc.Extensi
 
     private val loaded = ConcurrentHashMap<String, Hosted>()
 
-    // Sources need the full model a listing returned, not just its url, for later calls.
-    private val mangas = ConcurrentHashMap<String, SManga>()
-    private val chapters = ConcurrentHashMap<String, SChapter>()
-    private val animes = ConcurrentHashMap<String, SAnime>()
-    private val episodes = ConcurrentHashMap<String, SEpisode>()
+    // Sources need the full model a listing returned, not just its url, for later calls. Bounded, since every
+    // browse adds to them: past the limit the least recently used go, and a later call works from the url alone.
+    private val mangas = LruMap<SManga>(4_000)
+    private val chapters = LruMap<SChapter>(20_000)
+    private val animes = LruMap<SAnime>(4_000)
+    private val episodes = LruMap<SEpisode>(20_000)
 
     private val codeDir: File
         get() = File(context.filesDir, "host-extensions").apply { mkdirs() }
@@ -498,4 +499,19 @@ class ExtensionHost(private val context: Context) : ExtensionServiceGrpc.Extensi
         onNext(value)
         onCompleted()
     }
+}
+
+/** A thread-safe map that drops its least recently used entry past [max] entries. */
+internal class LruMap<V>(private val max: Int) {
+    private val map = object : LinkedHashMap<String, V>(16, 0.75f, true) {
+        override fun removeEldestEntry(eldest: MutableMap.MutableEntry<String, V>?) = size > max
+    }
+
+    @Synchronized operator fun get(key: String): V? = map[key]
+
+    @Synchronized operator fun set(key: String, value: V) {
+        map[key] = value
+    }
+
+    @Synchronized fun size(): Int = map.size
 }
