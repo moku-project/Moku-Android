@@ -7,6 +7,7 @@ import android.os.Looper
 import android.webkit.JavascriptInterface
 import android.webkit.WebView
 import eu.kanade.tachiyomi.network.NetworkHelper
+import eu.kanade.tachiyomi.network.interceptor.CloudflareInterceptor
 import kotlinx.coroutines.CompletableDeferred
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.launch
@@ -137,8 +138,9 @@ class NovelJsRuntime private constructor(private val context: Context) {
                     }
                     val bodyStr = if (init.has("body")) init.getString("body") else null
                     var attempt = performFetch(url, method, headers, bodyStr)
-                    // A 403 is usually Cloudflare: solve it once in a WebView, then retry with its cookie.
-                    if (attempt.status == 403) {
+                    // A Cloudflare challenge: solve it once in a WebView, then retry with its cookie. This client has no
+                    // Cloudflare interceptor, so the challenge arrives here as a status instead of an exception.
+                    if (attempt.challenge) {
                         val session = runCatching { CloudflareBypassWebView.solve(context, url) }.getOrNull()
                         if (session != null) {
                             headers["Cookie"] = session.cookie
@@ -167,15 +169,15 @@ class NovelJsRuntime private constructor(private val context: Context) {
             } else {
                 builder.method(method, null)
             }
-            network.appClient.newCall(builder.build()).execute().use { resp ->
-                FetchResult(resp.isSuccessful, resp.code, resp.body.string(), null)
+            network.plainClient.newCall(builder.build()).execute().use { resp ->
+                FetchResult(resp.isSuccessful, resp.code, resp.body.string(), null, CloudflareInterceptor.isChallenge(resp.code, resp.header("Server")))
             }
         } catch (t: Throwable) {
             FetchResult(false, 0, "", t.message ?: t.javaClass.simpleName)
         }
     }
 
-    private data class FetchResult(val ok: Boolean, val status: Int, val body: String, val error: String?)
+    private data class FetchResult(val ok: Boolean, val status: Int, val body: String, val error: String?, val challenge: Boolean = false)
 
     companion object {
         suspend fun create(context: Context): NovelJsRuntime = NovelJsRuntime(context.applicationContext)
