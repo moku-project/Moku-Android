@@ -16,6 +16,8 @@ import dev.moku.mobile.library.getLongOrNull
 import dev.moku.mobile.library.getStringOrNull
 import kotlinx.coroutines.Dispatchers
 import dev.moku.mobile.novel.NovelPluginCache
+import dev.moku.mobile.novel.NovelPluginLoader
+import dev.moku.mobile.ui.search.SearchBackends
 import eu.kanade.tachiyomi.network.NetworkHelper
 import kotlinx.coroutines.withContext
 import kotlinx.serialization.json.buildJsonObject
@@ -204,6 +206,8 @@ class LocalRepositoryManager(private val context: Context) {
             },
             SQLiteDatabase.CONFLICT_REPLACE,
         )
+        // Search kept the previous version loaded.
+        SearchBackends.invalidate(installed.packageName)
         // The phone's Tsunagu needs its own copy to sync titles from this extension; synced titles waiting on it then arrive.
         runCatching { CoreExtensions.id(context, installed.packageName, installed.contentType) }
             .onFailure { Log.w("LocalRepositoryManager", "couldn't hand ${installed.packageName} to the core", it) }
@@ -213,6 +217,8 @@ class LocalRepositoryManager(private val context: Context) {
     suspend fun uninstallExtension(packageName: String) = withContext(Dispatchers.IO) {
         installer.uninstall(packageName)
         NovelPluginCache.delete(context, packageName)
+        NovelPluginLoader.unload(packageName)
+        SearchBackends.invalidate(packageName)
         db.writableDatabase.delete("installed_extensions", "packageName = ?", arrayOf(packageName))
         runCatching {
             Core.query(context, "mutation Drop(\$p: String!) { uninstallExtension(packageName: \$p) { id } }", buildJsonObject { put("p", packageName) })

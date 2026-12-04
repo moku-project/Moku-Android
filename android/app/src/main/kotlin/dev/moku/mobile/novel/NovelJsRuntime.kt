@@ -15,6 +15,8 @@ import kotlinx.coroutines.suspendCancellableCoroutine
 import kotlinx.coroutines.withContext
 import kotlinx.coroutines.withTimeout
 import kotlinx.coroutines.CoroutineScope
+import kotlinx.coroutines.NonCancellable
+import kotlinx.coroutines.cancel
 import kotlinx.coroutines.SupervisorJob
 import okhttp3.Request
 import okhttp3.RequestBody.Companion.toRequestBody
@@ -34,6 +36,7 @@ class NovelJsRuntime private constructor(private val context: Context) {
     private val scope = CoroutineScope(SupervisorJob() + Dispatchers.IO)
     private val pending = ConcurrentHashMap<String, CompletableDeferred<String>>()
     private lateinit var webView: WebView
+    @Volatile private var destroyed = false
 
     private suspend fun <T> onMain(block: () -> T): T = withContext(Dispatchers.Main.immediate) { block() }
 
@@ -96,7 +99,18 @@ class NovelJsRuntime private constructor(private val context: Context) {
         )
     }
 
+    /** Fails calls still waiting and frees the WebView; the runtime can't be used again. */
+    suspend fun destroy() = withContext(NonCancellable) {
+        if (destroyed) return@withContext
+        destroyed = true
+        scope.cancel()
+        pending.values.forEach { it.completeExceptionally(NovelJsException("The plugin was unloaded")) }
+        pending.clear()
+        if (::webView.isInitialized) onMain { webView.destroy() }
+    }
+
     suspend fun call(methodName: String, args: List<Any?>): String {
+        if (destroyed) throw NovelJsException("The plugin was unloaded")
         val callId = "k" + System.nanoTime()
         val deferred = CompletableDeferred<String>()
         pending[callId] = deferred

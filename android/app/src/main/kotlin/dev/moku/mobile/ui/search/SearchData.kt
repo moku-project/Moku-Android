@@ -41,6 +41,11 @@ object SearchBackends {
             .map { SourceOption("local:${it.packageName}", it.name, onServer = false, packageName = it.packageName) }
     }
 
+    /** Forgets loaded backends for [packageName], or all, after an extension is installed, updated or removed. */
+    fun invalidate(packageName: String? = null) {
+        if (packageName == null) backendCache.clear() else backendCache.remove("local:$packageName")
+    }
+
     /** The loaded backend for [option], kept so the next search doesn't load the extension again. */
     suspend fun backend(context: Context, option: SourceOption, type: MediaContentType): ContentBackend =
         backendCache[option.key] ?: withContext(Dispatchers.IO) { load(context, option, type) }.also { backendCache[option.key] = it }

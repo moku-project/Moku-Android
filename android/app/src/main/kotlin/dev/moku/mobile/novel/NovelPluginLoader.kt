@@ -1,6 +1,15 @@
 package dev.moku.mobile.novel
 
 import android.content.Context
+import dev.moku.mobile.core.AppScope
+import kotlinx.coroutines.CoroutineStart
+import kotlinx.coroutines.Deferred
+import kotlinx.coroutines.async
+import kotlinx.coroutines.launch
+import kotlinx.coroutines.sync.Mutex
+import kotlinx.coroutines.sync.withLock
+import java.security.MessageDigest
+import kotlin.coroutines.cancellation.CancellationException
 import org.json.JSONArray
 import org.json.JSONObject
 
@@ -17,17 +26,62 @@ data class SourceNovel(
     val chapters: List<NovelChapterItem>,
 )
 
-/** Loads a novel plugin (a CommonJS file) into a [NovelJsRuntime] and exposes its methods with Kotlin types. */
+/**
+ * Loads a novel plugin (a CommonJS file) into a [NovelJsRuntime] and exposes its methods with Kotlin types.
+ *
+ * Each runtime is a WebView, so there is one per plugin and version for the whole process, shared by search, the
+ * reader and the core's extension host. A new version replaces it, and [unload] frees it on uninstall.
+ */
 object NovelPluginLoader {
+    private class Entry(val version: String, val ext: Deferred<LoadedNovelExtension>)
+
+    private val runtimes = HashMap<String, Entry>()
+    private val lock = Mutex()
 
     suspend fun load(context: Context, packageName: String, jsCode: String): LoadedNovelExtension {
-        val runtime = NovelJsRuntime.create(context)
-        val handle = runtime.loadPlugin(jsCode, storageNamespace = packageName)
-        return LoadedNovelExtension(handle)
+        val version = sha256(jsCode)
+        val app = context.applicationContext
+        val (entry, replaced) = lock.withLock {
+            val current = runtimes[packageName]
+            if (current != null && current.version == version) return@withLock current to null
+            // Started on the app scope, so a caller that gives up doesn't cancel the load others wait on.
+            val fresh = Entry(version, AppScope.async(start = CoroutineStart.LAZY) {
+                val runtime = NovelJsRuntime.create(app)
+                try {
+                    LoadedNovelExtension(runtime.loadPlugin(jsCode, storageNamespace = packageName))
+                } catch (e: Throwable) {
+                    runtime.destroy()
+                    throw e
+                }
+            })
+            runtimes[packageName] = fresh
+            fresh to current
+        }
+        replaced?.let { old -> AppScope.launch { runCatching { old.ext.await().destroy() } } }
+        return try {
+            entry.ext.await()
+        } catch (e: CancellationException) {
+            throw e
+        } catch (e: Exception) {
+            // A plugin that failed to load is tried again next time.
+            lock.withLock { if (runtimes[packageName] === entry) runtimes.remove(packageName) }
+            throw e
+        }
     }
+
+    /** Frees the plugin's runtime, after it is uninstalled or replaced on disk. */
+    suspend fun unload(packageName: String) {
+        val entry = lock.withLock { runtimes.remove(packageName) } ?: return
+        runCatching { entry.ext.await().destroy() }
+    }
+
+    private fun sha256(s: String): String =
+        MessageDigest.getInstance("SHA-256").digest(s.toByteArray()).joinToString("") { "%02x".format(it) }
 }
 
 class LoadedNovelExtension(private val handle: NovelPluginHandle) {
+    internal suspend fun destroy() = handle.runtime.destroy()
+
     val id: String get() = handle.id
     val name: String get() = handle.name
     val site: String get() = handle.site
