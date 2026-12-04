@@ -31,9 +31,9 @@ object HeaderMediaSourceFactory {
         subtitles: List<SubtitleTrack> = emptyList(),
         sourceClient: OkHttpClient? = null,
     ): MediaSource = coroutineScope {
-        val loaded = async { SubtitleLoader.load(application, subtitles, network.client, sourceClient) }
-        val kind = withContext(Dispatchers.IO) { StreamProbe.check(network.client, url, headers) }
-        val http = OkHttpDataSource.Factory(network.client).apply {
+        val loaded = async { SubtitleLoader.load(application, subtitles, network.appClient, sourceClient) }
+        val kind = withContext(Dispatchers.IO) { StreamProbe.check(network.appClient, url, headers) }
+        val http = OkHttpDataSource.Factory(network.appClient).apply {
             if (headers.isNotEmpty()) setDefaultRequestProperties(headers)
         }
         val data = StreamFixDataSource.Factory(

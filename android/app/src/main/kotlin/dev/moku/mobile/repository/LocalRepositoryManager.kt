@@ -132,7 +132,7 @@ class LocalRepositoryManager(private val context: Context) {
 
     suspend fun installExtension(ext: AvailableExtensionEntity, contentType: MediaContentType): InstalledExtensionEntity = withContext(Dispatchers.IO) {
         if (contentType == MediaContentType.NOVEL) {
-            val js = network.client.newCall(Request.Builder().url(ext.apkUrl).build()).execute().use { response ->
+            val js = network.appClient.newCall(Request.Builder().url(ext.apkUrl).build()).execute().use { response ->
                 if (!response.isSuccessful) throw IOException("Couldn't download ${ext.name} (HTTP ${response.code})")
                 response.body.string()
             }

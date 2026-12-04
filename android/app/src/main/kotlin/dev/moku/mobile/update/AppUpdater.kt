@@ -117,7 +117,7 @@ object AppUpdater {
 
     private fun fetchLatest(): AppRelease? {
         val request = Request.Builder().url(RELEASES).header("Accept", "application/vnd.github+json").build()
-        network.client.newCall(request).execute().use { response ->
+        network.appClient.newCall(request).execute().use { response ->
             if (response.code == 404) return null
             if (!response.isSuccessful) throw IOException("GitHub returned HTTP ${response.code}")
             val root = json.parseToJsonElement(response.body.string()).jsonObject
@@ -147,7 +147,7 @@ object AppUpdater {
         if (target.length() > 0 && target.length() == release.apkSize) return target
         dir.listFiles()?.forEach { it.delete() }
         val part = File(dir, target.name + ".part")
-        network.client.newCall(Request.Builder().url(release.apkUrl).build()).execute().use { response ->
+        network.appClient.newCall(Request.Builder().url(release.apkUrl).build()).execute().use { response ->
             if (!response.isSuccessful) throw IOException("Download failed: HTTP ${response.code}")
             val total = response.body.contentLength().takeIf { it > 0 } ?: release.apkSize
             var read = 0L

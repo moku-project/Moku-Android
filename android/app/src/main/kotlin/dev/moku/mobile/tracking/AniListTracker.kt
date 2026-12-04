@@ -39,7 +39,7 @@ class AniListTracker(private val clientId: String = DEFAULT_CLIENT_ID) : Tracker
                 .addHeader("Accept", "application/json")
             token?.let { requestBuilder.addHeader("Authorization", "Bearer $it") }
 
-            network.client.newCall(requestBuilder.build()).execute().use { response ->
+            network.appClient.newCall(requestBuilder.build()).execute().use { response ->
                 if (response.code == 401) throw ReauthRequiredException()
                 val raw = response.body.string()
                 val root = json.parseToJsonElement(raw).jsonObject

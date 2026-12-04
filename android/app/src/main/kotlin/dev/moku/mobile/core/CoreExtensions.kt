@@ -65,7 +65,7 @@ object CoreExtensions {
             .header("Authorization", "Bearer ${core.token}")
             .post(body)
             .build()
-        network.client.newCall(request).execute().use {
+        network.appClient.newCall(request).execute().use {
             if (!it.isSuccessful) throw IOException("The core couldn't install ${file.name}: ${it.body.string().trim()}")
         }
     }

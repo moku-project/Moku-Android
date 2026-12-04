@@ -44,7 +44,7 @@ class GenericRepoIndexClient {
 
     private suspend fun indexV2(dir: String): String? = withContext(Dispatchers.IO) {
         runCatching {
-            network.client.newCall(Request.Builder().url("${dir}repo.json").build()).execute().use { response ->
+            network.appClient.newCall(Request.Builder().url("${dir}repo.json").build()).execute().use { response ->
                 if (!response.isSuccessful) return@use null
                 JSONObject(response.body.string()).optString("index_v2").ifBlank { null }
             }
@@ -52,7 +52,7 @@ class GenericRepoIndexClient {
     }
 
     private suspend fun fetchJsonIndex(dir: String, indexUrl: String): List<RepoExtension> = withContext(Dispatchers.IO) {
-        network.client.newCall(Request.Builder().url(indexUrl).build()).execute().use { response ->
+        network.appClient.newCall(Request.Builder().url(indexUrl).build()).execute().use { response ->
             if (!response.isSuccessful) throw IOException("Couldn't load $indexUrl (HTTP ${response.code})")
             val body = response.body.string()
             if (JSONArray(body).optJSONObject(0)?.has("pkg") == false) return@use lnReaderPlugins(body)

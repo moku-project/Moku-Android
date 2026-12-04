@@ -167,7 +167,7 @@ class NovelJsRuntime private constructor(private val context: Context) {
             } else {
                 builder.method(method, null)
             }
-            network.client.newCall(builder.build()).execute().use { resp ->
+            network.appClient.newCall(builder.build()).execute().use { resp ->
                 FetchResult(resp.isSuccessful, resp.code, resp.body.string(), null)
             }
         } catch (t: Throwable) {

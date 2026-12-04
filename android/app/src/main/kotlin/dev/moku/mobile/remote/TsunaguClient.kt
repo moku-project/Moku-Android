@@ -30,7 +30,7 @@ class TsunaguClient(private val server: () -> TsunaguServer?) {
     private val jsonMediaType = "application/json".toMediaType()
 
     // A home server either answers within seconds or is off; waiting out the default timeout only delays saying so.
-    private val http: OkHttpClient by lazy { network.client.newBuilder().connectTimeout(6, TimeUnit.SECONDS).build() }
+    private val http: OkHttpClient by lazy { network.appClient.newBuilder().connectTimeout(6, TimeUnit.SECONDS).build() }
 
     // Captive portals and proxies answer with web pages; that's the server being unreachable, not a crash.
     private fun parseObject(body: String): JsonObject =

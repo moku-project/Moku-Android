@@ -217,7 +217,7 @@ class LocalBackupManager(private val context: Context) {
         .build()
 
     // Tsunagu checks the whole database before answering, which takes a while for a big library.
-    private fun slowClient() = network.client.newBuilder()
+    private fun slowClient() = network.appClient.newBuilder()
         .writeTimeout(5, TimeUnit.MINUTES)
         .readTimeout(5, TimeUnit.MINUTES)
         .callTimeout(10, TimeUnit.MINUTES)

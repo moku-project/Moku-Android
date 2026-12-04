@@ -78,7 +78,7 @@ class DownloadManager(private val context: Context, private val repo: LocalLibra
     private suspend fun downloadPages(dir: File, content: BackendUnitContent.Pages): Pair<String, Long> {
         var total = 0L
         content.pages.forEach { page ->
-            page.fetch(network.client).use { response ->
+            page.fetch(network.appClient).use { response ->
                 val body = response.body
                 val file = File(dir, "%03d.%s".format(page.index + 1, response.imageExtension()))
                 file.outputStream().use { out -> body.byteStream().copyTo(out) }
@@ -102,14 +102,14 @@ class DownloadManager(private val context: Context, private val repo: LocalLibra
                 null
             }
         } ?: throw failure ?: IOException("The source returned no video")
-        SubtitleLoader.saveTo(dir, SubtitleLoader.load(context, content.subtitles, network.client, content.sourceClient))
+        SubtitleLoader.saveTo(dir, SubtitleLoader.load(context, content.subtitles, network.appClient, content.sourceClient))
         return file.absolutePath to file.length()
     }
 
     private fun saveStream(dir: File, url: String, headers: Map<String, String>): File =
-        when (StreamProbe.check(network.client, url, headers)) {
-            StreamKind.HLS -> HlsDownload.save(network.client, url, headers, dir)
-            StreamKind.DASH -> DashDownload.save(network.client, url, headers, dir)
+        when (StreamProbe.check(network.appClient, url, headers)) {
+            StreamKind.HLS -> HlsDownload.save(network.appClient, url, headers, dir)
+            StreamKind.DASH -> DashDownload.save(network.appClient, url, headers, dir)
             StreamKind.PROGRESSIVE -> {
                 val part = File(dir, "video.part")
                 val type = fetchToFile(url, headers, part)
@@ -139,7 +139,7 @@ class DownloadManager(private val context: Context, private val repo: LocalLibra
     /** Saves [url] to [file] and returns the response's content type. */
     private fun fetchToFile(url: String, headers: Map<String, String>, file: File): String? {
         if (url.isEmpty()) throw IOException("empty content url")
-        return network.client.newCall(StreamProbe.request(url, headers).build()).execute().use { response ->
+        return network.appClient.newCall(StreamProbe.request(url, headers).build()).execute().use { response ->
             if (!response.isSuccessful) throw IOException("GET $url failed: HTTP ${response.code}")
             val body = response.body
             file.outputStream().use { out -> body.byteStream().copyTo(out) }

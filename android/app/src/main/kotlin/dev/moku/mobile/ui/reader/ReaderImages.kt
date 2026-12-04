@@ -67,7 +67,7 @@ private class PageFetcher(
         diskCache?.openSnapshot(key)?.let { snapshot ->
             return SourceResult(ImageSource(snapshot.data, diskCache.fileSystem, key, snapshot), null, DataSource.DISK)
         }
-        val bytes = page.fetch(network.client).use { response ->
+        val bytes = page.fetch(network.appClient).use { response ->
             val body = response.body
             withContext(Dispatchers.IO) { body.bytes() }
         }

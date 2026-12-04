@@ -14,7 +14,7 @@ class ExtensionRepositoryClient {
     suspend fun fetchIndex(indexUrl: String): List<RepoExtension> =
         withContext(Dispatchers.IO) {
             val request = Request.Builder().url(indexUrl).build()
-            network.client.newCall(request).execute().use { response ->
+            network.appClient.newCall(request).execute().use { response ->
                 if (!response.isSuccessful) throw IOException("Failed to fetch repo index: HTTP ${response.code}")
                 val raw = response.body!!.bytes()
                 // index.pb is a raw gzip file, not Content-Encoding: gzip, so OkHttp won't unpack it.

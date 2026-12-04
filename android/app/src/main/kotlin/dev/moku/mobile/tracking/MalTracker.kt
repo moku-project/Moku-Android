@@ -95,7 +95,7 @@ class MalTracker(
 
     private suspend fun tokenRequest(form: FormBody): TrackerAuth = withContext(Dispatchers.IO) {
         val request = Request.Builder().url(TOKEN).post(form).build()
-        network.client.newCall(request).execute().use { response ->
+        network.appClient.newCall(request).execute().use { response ->
             val body = response.body.string()
             if (!response.isSuccessful) throw IOException("mal: HTTP ${response.code}: ${body.take(300)}")
             val parsed = json.parseToJsonElement(body).jsonObject
@@ -119,7 +119,7 @@ class MalTracker(
 
     private suspend fun get(token: String, path: String) = withContext(Dispatchers.IO) {
         val request = Request.Builder().url(API + path).addHeader("Authorization", "Bearer $token").build()
-        network.client.newCall(request).execute().use { response ->
+        network.appClient.newCall(request).execute().use { response ->
             if (response.code == 401) throw ReauthRequiredException()
             val body = response.body.string()
             if (!response.isSuccessful) throw IOException("mal: HTTP ${response.code}: ${body.take(200)}")
@@ -192,7 +192,7 @@ class MalTracker(
         withContext(Dispatchers.IO) {
             val request = Request.Builder().url("$API/$kind/$id/my_list_status")
                 .addHeader("Authorization", "Bearer ${auth.accessToken}").patch(form).build()
-            network.client.newCall(request).execute().use { response ->
+            network.appClient.newCall(request).execute().use { response ->
                 if (!response.isSuccessful) throw IOException("mal: HTTP ${response.code}")
             }
         }
