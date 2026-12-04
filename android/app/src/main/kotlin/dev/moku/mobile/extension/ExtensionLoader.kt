@@ -57,6 +57,14 @@ internal fun <T> List<T>.preferredSource(wanted: String = "", langOf: (T) -> Str
 /** Loads extension APKs from app-private storage with a DexClassLoader; they're never installed through Android. */
 object ExtensionLoader {
 
+    /** What [ExtensionInstaller] checks before a file replaces an installed extension: its package and signer. */
+    internal fun inspect(context: Context, apkFile: File): Pair<String, String>? {
+        @Suppress("DEPRECATION")
+        val flags = if (Build.VERSION.SDK_INT >= 28) PackageManager.GET_SIGNING_CERTIFICATES else PackageManager.GET_SIGNATURES
+        val info = context.packageManager.getPackageArchiveInfo(apkFile.absolutePath, flags) ?: return null
+        return info.packageName to signingFingerprint(info)
+    }
+
     fun loadManga(context: Context, apkFile: File): LoadedMangaExtension {
         val pkgManager = context.packageManager
         val flags = PackageManager.GET_META_DATA or PackageManager.GET_CONFIGURATIONS or
@@ -161,7 +169,7 @@ object ExtensionLoader {
         )
     }
 
-    private fun signingFingerprint(pkgInfo: PackageInfo): String {
+    internal fun signingFingerprint(pkgInfo: PackageInfo): String {
         val signatures = if (Build.VERSION.SDK_INT >= 28) {
             pkgInfo.signingInfo?.apkContentsSigners
         } else {

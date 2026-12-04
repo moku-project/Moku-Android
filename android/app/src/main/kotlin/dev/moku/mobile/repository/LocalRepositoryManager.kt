@@ -35,6 +35,9 @@ data class InstalledExtensionEntity(
     val contentType: MediaContentType, val lang: String, val installedAt: Long, val enabled: Boolean,
 )
 
+/** A repository address that isn't https; nothing was added. */
+class InsecureRepositoryException : IOException("Moku only adds repositories over https, so nobody on the network can swap the extensions")
+
 class LocalRepositoryManager(private val context: Context) {
     private val db: LocalLibraryDatabase = LocalLibraryDatabase.get(context)
     private val indexClient = GenericRepoIndexClient()
@@ -42,6 +45,8 @@ class LocalRepositoryManager(private val context: Context) {
     private val network: NetworkHelper by injectLazy()
 
     suspend fun addRepository(indexUrl: String, name: String?, contentType: MediaContentType): RepositoryEntity = withContext(Dispatchers.IO) {
+        // Extensions run as code inside Moku, so where they come from has to be tamper-proof.
+        if (!indexUrl.trim().startsWith("https://", ignoreCase = true)) throw InsecureRepositoryException()
         val id = db.writableDatabase.insertWithOnConflict(
             "repositories", null,
             ContentValues().apply {
@@ -130,15 +135,17 @@ class LocalRepositoryManager(private val context: Context) {
         }
     }
 
-    suspend fun installExtension(ext: AvailableExtensionEntity, contentType: MediaContentType): InstalledExtensionEntity = withContext(Dispatchers.IO) {
+    suspend fun installExtension(ext: AvailableExtensionEntity, contentType: MediaContentType, allowSignerChange: Boolean = false): InstalledExtensionEntity = withContext(Dispatchers.IO) {
         if (contentType == MediaContentType.NOVEL) {
+            // A plugin is unsigned script, so plain http would let anyone on the network replace it.
+            if (!ext.apkUrl.startsWith("https://", ignoreCase = true)) throw IOException("${ext.name} is offered over plain http; Moku only installs plugins over https")
             val js = network.appClient.newCall(Request.Builder().url(ext.apkUrl).build()).execute().use { response ->
                 if (!response.isSuccessful) throw IOException("Couldn't download ${ext.name} (HTTP ${response.code})")
                 response.body.string()
             }
             NovelPluginCache.save(context, ext.packageName, js)
         } else {
-            installer.installFromUrl(ext.packageName, ext.apkUrl)
+            installer.installFromUrl(ext.packageName, ext.apkUrl, allowSignerChange)
         }
         record(
             InstalledExtensionEntity(
@@ -149,7 +156,7 @@ class LocalRepositoryManager(private val context: Context) {
         )
     }
 
-    suspend fun installFromFile(uri: Uri): InstalledExtensionEntity = withContext(Dispatchers.IO) {
+    suspend fun installFromFile(uri: Uri, allowSignerChange: Boolean = false): InstalledExtensionEntity = withContext(Dispatchers.IO) {
         val tmp = File(context.cacheDir, "sideload-${System.nanoTime()}.apk")
         try {
             context.contentResolver.openInputStream(uri)!!.use { input -> tmp.outputStream().use { input.copyTo(it) } }
@@ -164,7 +171,7 @@ class LocalRepositoryManager(private val context: Context) {
                 meta?.containsKey("tachiyomi.extension.class") == true -> MediaContentType.MANGA
                 else -> error("That APK isn't a Mihon or Aniyomi extension")
             }
-            installer.installFromFile(info.packageName, tmp)
+            installer.installFromFile(info.packageName, tmp, allowSignerChange)
             record(
                 InstalledExtensionEntity(
                     packageName = info.packageName,

@@ -159,9 +159,16 @@ fun ExtensionDetailPage(
         val target = latest ?: return
         busy = true
         scope.launch {
-            runCatching { manager.installExtension(target, ref.contentType) }
+            suspend fun attempt(allow: Boolean) = runCatching { manager.installExtension(target, ref.contentType, allow) }
                 .onSuccess { installed = it; haptics.confirm(); MokuToast.show("${it.name} ${if (update) "updated" else "installed"}"); onChanged() }
-                .onFailure { haptics.reject(); MokuToast.show(it.message ?: "Install failed", long = true) }
+            attempt(false).onFailure { e ->
+                haptics.reject()
+                showInstallFailure(scope, e, "Install failed") {
+                    busy = true
+                    attempt(true).onFailure { MokuToast.show(it.message ?: "Install failed", long = true) }
+                    busy = false
+                }
+            }
             busy = false
         }
     }

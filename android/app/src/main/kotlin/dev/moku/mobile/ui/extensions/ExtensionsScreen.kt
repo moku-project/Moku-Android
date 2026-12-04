@@ -41,6 +41,7 @@ import dev.moku.mobile.R
 import dev.moku.mobile.backend.MediaContentType
 import dev.moku.mobile.repository.AvailableExtensionEntity
 import dev.moku.mobile.repository.InstalledExtensionEntity
+import dev.moku.mobile.repository.InsecureRepositoryException
 import dev.moku.mobile.repository.LocalRepositoryManager
 import dev.moku.mobile.repository.RepositoryEntity
 import dev.moku.mobile.ui.components.ContentTypeFilterController
@@ -101,7 +102,14 @@ fun ExtensionsScreen(onBack: () -> Unit = {}) {
         scope.launch {
             runCatching { manager.installFromFile(uri) }
                 .onSuccess { MokuToast.show("${it.name} installed") }
-                .onFailure { MokuToast.show(it.message ?: "Couldn't install that APK", long = true) }
+                .onFailure { e ->
+                    showInstallFailure(scope, e, "Couldn't install that APK") {
+                        runCatching { manager.installFromFile(uri, allowSignerChange = true) }
+                            .onSuccess { MokuToast.show("${it.name} installed") }
+                            .onFailure { MokuToast.show(it.message ?: "Couldn't install that APK", long = true) }
+                        reload++
+                    }
+                }
             installingFile = false
             reload++
         }
@@ -169,7 +177,13 @@ fun ExtensionsScreen(onBack: () -> Unit = {}) {
                                             ActionChip("Update", accent = true) {
                                                 scope.launch {
                                                     runCatching { manager.installExtension(latest, ext.contentType) }
-                                                        .onFailure { MokuToast.show(it.message ?: "Update failed") }
+                                                        .onFailure { e ->
+                                                            showInstallFailure(scope, e, "Update failed") {
+                                                                runCatching { manager.installExtension(latest, ext.contentType, allowSignerChange = true) }
+                                                                    .onFailure { MokuToast.show(it.message ?: "Update failed") }
+                                                                reload++
+                                                            }
+                                                        }
                                                     reload++
                                                 }
                                             }
@@ -207,7 +221,7 @@ fun ExtensionsScreen(onBack: () -> Unit = {}) {
                 reload++
                 result.fold(
                     onSuccess = { addingRepo = false; null },
-                    onFailure = { "Added, but it didn't load: ${it.message ?: it.javaClass.simpleName}" },
+                    onFailure = { if (it is InsecureRepositoryException) it.message else "Added, but it didn't load: ${it.message ?: it.javaClass.simpleName}" },
                 )
             })
         }
@@ -338,9 +352,13 @@ private fun RepoPage(
                             else -> ActionChip(if (have != null) "Update" else "Install", accent = true) {
                                 busy = busy + ext.packageName
                                 scope.launch {
-                                    runCatching { manager.installExtension(ext, repo.contentType) }
+                                    suspend fun attempt(allow: Boolean) = runCatching { manager.installExtension(ext, repo.contentType, allow) }
                                         .onSuccess { installedPkgs = installedPkgs + (ext.packageName to ext.versionName); onChanged() }
-                                        .onFailure { MokuToast.show(it.message ?: "Install failed") }
+                                    attempt(false).onFailure { e ->
+                                        showInstallFailure(scope, e, "Install failed") {
+                                            attempt(true).onFailure { MokuToast.show(it.message ?: "Install failed") }
+                                        }
+                                    }
                                     busy = busy - ext.packageName
                                 }
                             }
