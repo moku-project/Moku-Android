@@ -4,6 +4,10 @@ import okhttp3.Interceptor
 import okhttp3.Response
 import java.io.IOException
 
+/** A Cloudflare challenge page answered instead of the content; retrying the same request won't get past it. */
+class CloudflareChallengeException(val host: String) :
+    IOException("Cloudflare challenge on $host; solving challenges isn't supported yet")
+
 /**
  * Current Mihon/Tachiyomi-format extensions refuse to run unless the default client has an interceptor by
  * this name. It only recognizes a Cloudflare challenge for now and fails the request
@@ -12,15 +16,17 @@ import java.io.IOException
 class CloudflareInterceptor : Interceptor {
     override fun intercept(chain: Interceptor.Chain): Response {
         val response = chain.proceed(chain.request())
-        if (response.code in CHALLENGE_CODES && response.header("Server") in CLOUDFLARE_SERVERS) {
+        if (isChallenge(response.code, response.header("Server"))) {
             response.close()
-            throw IOException("Cloudflare challenge on ${chain.request().url.host}; solving challenges isn't supported yet")
+            throw CloudflareChallengeException(chain.request().url.host)
         }
         return response
     }
 
-    private companion object {
-        val CHALLENGE_CODES = setOf(403, 503)
-        val CLOUDFLARE_SERVERS = setOf("cloudflare-nginx", "cloudflare")
+    companion object {
+        private val CHALLENGE_CODES = setOf(403, 503)
+        private val CLOUDFLARE_SERVERS = setOf("cloudflare-nginx", "cloudflare")
+
+        fun isChallenge(code: Int, server: String?): Boolean = code in CHALLENGE_CODES && server in CLOUDFLARE_SERVERS
     }
 }

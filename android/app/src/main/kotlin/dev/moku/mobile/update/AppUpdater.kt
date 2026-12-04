@@ -15,6 +15,7 @@ import dev.moku.mobile.BuildConfig
 import dev.moku.mobile.R
 import androidx.core.app.NotificationCompat
 import dev.moku.mobile.ui.components.MokuToast
+import dev.moku.mobile.net.PartDownload
 import eu.kanade.tachiyomi.network.NetworkHelper
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.flow.MutableStateFlow
@@ -145,26 +146,18 @@ object AppUpdater {
         val dir = File(context.cacheDir, "updates").apply { mkdirs() }
         val target = File(dir, "moku-${release.version}.apk")
         if (target.length() > 0 && target.length() == release.apkSize) return target
-        dir.listFiles()?.forEach { it.delete() }
         val part = File(dir, target.name + ".part")
-        network.appClient.newCall(Request.Builder().url(release.apkUrl).build()).execute().use { response ->
-            if (!response.isSuccessful) throw IOException("Download failed: HTTP ${response.code}")
-            val total = response.body.contentLength().takeIf { it > 0 } ?: release.apkSize
-            var read = 0L
-            _state.value = UpdateState.Downloading(release, 0f)
-            response.body.byteStream().use { input ->
-                part.outputStream().use { out ->
-                    val buffer = ByteArray(64 * 1024)
-                    while (true) {
-                        val n = input.read(buffer)
-                        if (n < 0) break
-                        out.write(buffer, 0, n)
-                        read += n
-                        if (total > 0) _state.value = UpdateState.Downloading(release, read.toFloat() / total)
-                    }
-                }
-            }
-            if (release.apkSize > 0 && read != release.apkSize) throw IOException("The download was cut short")
+        // Keep this version's partial download so a dropped connection resumes; anything older goes.
+        dir.listFiles()?.filter { !it.name.startsWith(target.name) }?.forEach { it.delete() }
+        _state.value = UpdateState.Downloading(release, 0f)
+        val total = release.apkSize
+        val result = PartDownload.fetch(network.downloadClient, Request.Builder().url(release.apkUrl).build(), part) { read, length ->
+            val of = if (length > 0) length else total
+            if (of > 0) _state.value = UpdateState.Downloading(release, read.toFloat() / of)
+        }
+        if (release.apkSize > 0 && result.bytes != release.apkSize) {
+            part.delete()
+            throw IOException("The download was cut short")
         }
         if (!part.renameTo(target)) throw IOException("Couldn't save the update")
         return target

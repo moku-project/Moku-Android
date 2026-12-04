@@ -20,7 +20,7 @@ import java.util.concurrent.TimeUnit
  * HttpSource (`network: NetworkHelper by injectLazy()`) to resolve and make real calls.
  *
  * [client] is what extensions get, so it never carries the paired server's token; Moku's own calls that can reach
- * the server use [appClient].
+ * the server use [appClient] or [downloadClient].
  */
 class NetworkHelper(context: Context) {
 
@@ -47,6 +47,13 @@ class NetworkHelper(context: Context) {
     /** For Moku's own calls: adds the server token to requests for the paired server, and only those. */
     val appClient: OkHttpClient = client.newBuilder()
         .addInterceptor(dev.moku.mobile.remote.ServerAuthInterceptor)
+        .build()
+
+    /** Videos, APKs and other large files: no overall deadline, only a stall timeout, and no tiny HTTP cache. */
+    val downloadClient: OkHttpClient = appClient.newBuilder()
+        .cache(null)
+        .callTimeout(0, TimeUnit.MILLISECONDS)
+        .readTimeout(60, TimeUnit.SECONDS)
         .build()
 
     fun defaultUserAgentProvider(): String =

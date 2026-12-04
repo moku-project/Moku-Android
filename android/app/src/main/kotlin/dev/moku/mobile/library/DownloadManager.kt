@@ -12,6 +12,7 @@ import dev.moku.mobile.playback.HlsDownload
 import dev.moku.mobile.playback.StreamKind
 import dev.moku.mobile.playback.StreamProbe
 import dev.moku.mobile.playback.SubtitleLoader
+import dev.moku.mobile.net.PartDownload
 import eu.kanade.tachiyomi.network.NetworkHelper
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.withContext
@@ -21,6 +22,12 @@ import java.io.File
 import java.io.IOException
 import kotlin.coroutines.cancellation.CancellationException
 
+/** Every source answered, but none with a playable video. */
+class NoVideoException : java.io.IOException("The source returned no video")
+
+/** A finished download attempt, with what went wrong when it failed. */
+data class DownloadOutcome(val entity: DownloadEntity, val failure: Throwable? = null)
+
 class DownloadManager(private val context: Context, private val repo: LocalLibraryRepository) {
     private val network: NetworkHelper by injectLazy()
 
@@ -29,12 +36,12 @@ class DownloadManager(private val context: Context, private val repo: LocalLibra
 
     private fun String.sanitize(): String = replace(Regex("[^A-Za-z0-9._-]"), "_")
 
-    suspend fun download(backend: ContentBackend, media: BackendMedia, unit: BackendUnit): DownloadEntity {
+    suspend fun download(backend: ContentBackend, media: BackendMedia, unit: BackendUnit): DownloadOutcome {
         val originId = backend.originId
         val dir = unitDir(originId, media.id, unit.id)
 
         // Removed while it waited to start: writing a row now would bring it back.
-        if (repo.getDownload(originId, media.id, unit.id) == null) return DownloadEntity(originId, media.id, unit.id, DownloadStatus.FAILED, null, error = "Removed", createdAt = 0)
+        if (repo.getDownload(originId, media.id, unit.id) == null) return DownloadOutcome(DownloadEntity(originId, media.id, unit.id, DownloadStatus.FAILED, null, error = "Removed", createdAt = 0))
         repo.upsertDownload(
             DownloadEntity(originId, media.id, unit.id, DownloadStatus.DOWNLOADING, filePath = null, createdAt = System.currentTimeMillis()),
         )
@@ -51,22 +58,23 @@ class DownloadManager(private val context: Context, private val repo: LocalLibra
             val done = DownloadEntity(originId, media.id, unit.id, DownloadStatus.DONE, filePath, bytes, createdAt = System.currentTimeMillis())
             if (repo.getDownload(originId, media.id, unit.id) == null) {
                 dir.deleteRecursively()
-                return done
+                return DownloadOutcome(done)
             }
             repo.upsertDownload(done)
-            done
+            DownloadOutcome(done)
         } catch (t: CancellationException) {
             // Cancelled because it was removed or the worker was stopped; whoever cancelled decides what's left.
             dir.deleteRecursively()
             throw t
         } catch (t: Throwable) {
-            dir.deleteRecursively()
+            // A half-downloaded video stays so the worker's retry resumes it; removing the download clears it.
+            dir.listFiles()?.filter { !it.name.startsWith(PARTIAL_VIDEO) }?.forEach { it.deleteRecursively() }
             val failed = DownloadEntity(
                 originId, media.id, unit.id, DownloadStatus.FAILED, filePath = null,
                 error = "${t.javaClass.simpleName}: ${t.message}", createdAt = System.currentTimeMillis(),
             )
             if (repo.getDownload(originId, media.id, unit.id) != null) repo.upsertDownload(failed)
-            failed
+            DownloadOutcome(failed, t)
         }
     }
 
@@ -101,17 +109,17 @@ class DownloadManager(private val context: Context, private val repo: LocalLibra
                 failure = e
                 null
             }
-        } ?: throw failure ?: IOException("The source returned no video")
+        } ?: throw failure ?: NoVideoException()
         SubtitleLoader.saveTo(dir, SubtitleLoader.load(context, content.subtitles, network.appClient, content.sourceClient))
         return file.absolutePath to file.length()
     }
 
     private fun saveStream(dir: File, url: String, headers: Map<String, String>): File =
         when (StreamProbe.check(network.appClient, url, headers)) {
-            StreamKind.HLS -> HlsDownload.save(network.appClient, url, headers, dir)
-            StreamKind.DASH -> DashDownload.save(network.appClient, url, headers, dir)
+            StreamKind.HLS -> HlsDownload.save(network.downloadClient, url, headers, dir)
+            StreamKind.DASH -> DashDownload.save(network.downloadClient, url, headers, dir)
             StreamKind.PROGRESSIVE -> {
-                val part = File(dir, "video.part")
+                val part = File(dir, PARTIAL_VIDEO)
                 val type = fetchToFile(url, headers, part)
                 File(dir, "video." + videoExtension(type, url)).also { part.renameTo(it) }
             }
@@ -139,11 +147,10 @@ class DownloadManager(private val context: Context, private val repo: LocalLibra
     /** Saves [url] to [file] and returns the response's content type. */
     private fun fetchToFile(url: String, headers: Map<String, String>, file: File): String? {
         if (url.isEmpty()) throw IOException("empty content url")
-        return network.appClient.newCall(StreamProbe.request(url, headers).build()).execute().use { response ->
-            if (!response.isSuccessful) throw IOException("GET $url failed: HTTP ${response.code}")
-            val body = response.body
-            file.outputStream().use { out -> body.byteStream().copyTo(out) }
-            response.header("Content-Type")
-        }
+        return PartDownload.fetch(network.downloadClient, StreamProbe.request(url, headers).build(), file).contentType
+    }
+
+    private companion object {
+        const val PARTIAL_VIDEO = "video.part"
     }
 }

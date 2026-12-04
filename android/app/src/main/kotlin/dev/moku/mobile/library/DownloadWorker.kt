@@ -48,13 +48,14 @@ class DownloadWorker(context: Context, params: WorkerParameters) : CoroutineWork
 
             // A server title is downloaded on the server first; the phone then copies the finished files.
             if (ServerOrigin.isServer(originId) && !ServerDownloads.ensureOnServer(unit.mediaId, unit.id, SERVER_WAIT_MS)) {
-                return Result.retry()
+                return if (runAttemptCount + 1 >= DownloadRetry.MAX_SERVER_WAITS) fail("The server didn't finish downloading this") else Result.retry()
             }
-            val result = DownloadManager(applicationContext, repo).download(backend, media, unit)
+            val outcome = DownloadManager(applicationContext, repo).download(backend, media, unit)
             when {
-                result.status == DownloadStatus.DONE -> Result.success()
+                outcome.entity.status == DownloadStatus.DONE -> Result.success()
                 repo.getDownload(originId, mediaId, unitId) == null -> Result.success()
-                else -> Result.retry()
+                DownloadRetry.shouldRetry(outcome.failure, runAttemptCount) -> Result.retry()
+                else -> fail(outcome.entity.error)
             }
         } catch (t: CancellationException) {
             throw t
@@ -64,8 +65,13 @@ class DownloadWorker(context: Context, params: WorkerParameters) : CoroutineWork
             // Extension uninstalled, plugin cache evicted, or another server's title: retrying won't help.
             fail(t.message)
         } catch (t: Throwable) {
-            Log.d(TAG, "doWork failed, will retry: ${t.javaClass.simpleName}: ${t.message}")
-            Result.retry()
+            if (DownloadRetry.shouldRetry(t, runAttemptCount)) {
+                Log.d(TAG, "doWork failed, will retry: ${t.javaClass.simpleName}: ${t.message}")
+                Result.retry()
+            } else {
+                Log.w(TAG, "doWork failed for good", t)
+                fail(t.message ?: t.javaClass.simpleName)
+            }
         }
     }
 

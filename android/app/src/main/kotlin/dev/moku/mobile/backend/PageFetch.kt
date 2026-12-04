@@ -6,7 +6,7 @@ import okhttp3.Headers.Companion.toHeaders
 import okhttp3.OkHttpClient
 import okhttp3.Request
 import okhttp3.Response
-import java.io.IOException
+import dev.moku.mobile.net.httpFailure
 
 suspend fun BackendPageImage.fetch(client: OkHttpClient): Response {
     open?.let { return it() }
@@ -15,7 +15,7 @@ suspend fun BackendPageImage.fetch(client: OkHttpClient): Response {
     }
     if (!response.isSuccessful) {
         response.close()
-        throw IOException("HTTP ${response.code}")
+        throw httpFailure(response.code, "HTTP ${response.code}")
     }
     return response
 }
