@@ -31,6 +31,32 @@ object Core {
         return if (url != null && url.startsWith("/")) base + url else url
     }
 
+    /**
+     * A cache key for a core URL that leaves out the address. The core listens on a new random port each launch, so
+     * keyed by the full URL every cover would miss the image cache after a restart. Null for any other URL.
+     */
+    fun stableKey(url: String): String? {
+        val base = server?.baseUrl?.trimEnd('/') ?: return null
+        if (!url.startsWith("$base/")) return null
+        return "moku-core:" + url.removePrefix(base)
+    }
+
+    /** Gives core images a key without the per-launch port, in both of Coil's caches. */
+    object ImageKeys : coil.intercept.Interceptor {
+        override suspend fun intercept(chain: coil.intercept.Interceptor.Chain): coil.request.ImageResult {
+            val request = chain.request
+            val url = when (val data = request.data) {
+                is String -> data
+                is android.net.Uri -> data.toString()
+                is okhttp3.HttpUrl -> data.toString()
+                else -> null
+            }
+            val key = url?.let(::stableKey)
+            if (key == null || request.diskCacheKey != null) return chain.proceed(request)
+            return chain.proceed(request.newBuilder().diskCacheKey(key).memoryCacheKey(key).build())
+        }
+    }
+
     /** Adds the core's token to the image loader's requests for it, such as library covers. */
     object AuthInterceptor : Interceptor {
         override fun intercept(chain: Interceptor.Chain): Response {

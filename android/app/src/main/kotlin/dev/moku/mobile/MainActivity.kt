@@ -140,6 +140,7 @@ class MainActivity : ComponentActivity() {
             ImageLoader.Builder(this)
                 .respectCacheHeaders(false)
                 .crossfade(180)
+                .components { add(Core.ImageKeys) }
                 .okHttpClient { OkHttpClient.Builder().addInterceptor(ServerAuthInterceptor).addInterceptor(Core.AuthInterceptor).addInterceptor(CoverHeaders).build() }
                 .diskCache { DiskCache.Builder().directory(cacheDir.resolve("image_cache")).maxSizeBytes(512L * 1024 * 1024).build() }
                 .build(),
