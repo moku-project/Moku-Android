@@ -37,7 +37,18 @@ object TsunaguCore {
     @Synchronized
     fun start(context: Context): CoreEndpoint {
         endpoint?.let { return it }
-        val app = context.applicationContext
+        CoreHealth.checkMayStart()
+        return try {
+            startLocked(context.applicationContext).also { CoreHealth.started() }
+        } catch (e: Throwable) {
+            Log.e(TAG, "starting the core failed", e)
+            CoreHealth.failed(e)
+            // A missing native library is an Error; callers catch Exceptions.
+            throw if (e is Exception) e else CoreUnavailableException(e.message ?: e.javaClass.simpleName, e)
+        }
+    }
+
+    private fun startLocked(app: Context): CoreEndpoint {
         RuntimeBootstrap.ensure(app)
 
         val hostToken = randomToken()
@@ -76,6 +87,7 @@ object TsunaguCore {
         host?.shutdownNow()
         host = null
         endpoint = null
+        CoreHealth.stopped()
     }
 
     private fun randomToken(): String {

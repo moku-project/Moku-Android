@@ -96,8 +96,8 @@ private suspend fun loadFacts(context: Context, ref: ExtensionRef): ExtensionFac
     val kind = ref.contentType.name.lowercase()
     val origin = "local:$kind:${ref.packageName}"
     val repo = LocalLibraryRepository(context)
-    val libraryTitles = CoreLibrary(context).getLibrary().count { it.originId == origin }
-    val downloaded = repo.getDownloads().count { it.originId == origin && it.status == DownloadStatus.DONE }
+    val libraryTitles = runCatching { CoreLibrary(context).getLibrary().count { it.originId == origin } }.getOrDefault(0)
+    val downloaded = runCatching { repo.getDownloads().count { it.originId == origin && it.status == DownloadStatus.DONE } }.getOrDefault(0)
     val loaded = runCatching {
         RuntimeBootstrap.ensure(context)
         val apk = ExtensionInstaller(context).installedFile(ref.packageName)

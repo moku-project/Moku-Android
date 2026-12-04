@@ -61,6 +61,7 @@ import dev.moku.mobile.ui.theme.MokuRadius
 import dev.moku.mobile.ui.theme.MokuSpacing
 import dev.moku.mobile.ui.theme.MokuText
 import dev.moku.mobile.ui.theme.MokuTheme
+import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.delay
 import kotlinx.coroutines.launch
 
@@ -102,12 +103,20 @@ fun DownloadsScreen(onOpenMedia: (String, String) -> Unit = { _, _ -> }) {
     LaunchedEffect(reload, serverMode) {
         // Only the library on screen: the phone's titles, or the signed-in server's. A server's stay on disk until it's back.
         val showing = if (serverMode) ServerSession.current?.instanceId else null
-        downloads = repo.getDownloads()
-            .filter { ServerOrigin.parse(it.originId)?.instanceId == showing }
-            .sortedByDescending { it.createdAt }
+        // The list comes from the phone's database; titles are only decoration, so a core that's down costs names, not the screen.
+        downloads = try {
+            repo.getDownloads()
+                .filter { ServerOrigin.parse(it.originId)?.instanceId == showing }
+                .sortedByDescending { it.createdAt }
+        } catch (e: CancellationException) {
+            throw e
+        } catch (e: Exception) {
+            android.util.Log.w("DownloadsScreen", "reading downloads", e)
+            emptyList()
+        }
         val library = CoreLibrary(context).getLibrary().associateBy { it.originId to it.mediaId }
         titles = downloads.map { it.originId to it.mediaId }.distinct().associateWith { key ->
-            val cached = cache.get(key.first, key.second)
+            val cached = runCatching { cache.get(key.first, key.second) }.getOrNull()
             val local = library[key]
             when {
                 cached != null -> TitleInfo(cached.media.title, cached.media.thumbnailUrl, cached.units, cached.media.contentType)

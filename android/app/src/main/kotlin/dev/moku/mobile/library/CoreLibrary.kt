@@ -31,7 +31,7 @@ class CoreLibrary(context: Context, private val strict: Boolean = false) : Libra
     private suspend fun q(query: String, variables: JsonObject? = null) = Core.query(app, query, variables)
 
 
-    override suspend fun getLibrary(): List<LibraryMediaEntity> = libraryItems().mapNotNull { toEntity(it) }
+    override suspend fun getLibrary(): List<LibraryMediaEntity> = read(emptyList()) { libraryItems().mapNotNull { toEntity(it) } }
 
     override suspend fun isInLibrary(originId: String, mediaId: String): Boolean =
         read(false) { libraryItems().any { originOf(it) == originId && it.str("externalId") == mediaId } }
@@ -58,18 +58,19 @@ class CoreLibrary(context: Context, private val strict: Boolean = false) : Libra
     }
 
 
-    override suspend fun getFolders(): List<FolderEntity> = read(emptyList()) {
+    override suspend fun getFolders(): List<FolderEntity> = read(emptyList()) { foldersNow() }
+
+    private suspend fun foldersNow(): List<FolderEntity> =
         q("query Folders { folders { id name kind sortOrder } }")["folders"]!!.jsonArray.map { it.jsonObject }
             .filter { it.strOrNull("kind") == "custom" }
             .map { FolderEntity(id = it.str("id").toLong(), name = it.str("name"), sortOrder = it.str("sortOrder").toInt()) }
             .sortedBy { it.sortOrder }
-    }
 
     override suspend fun getFolderContents(folderId: Long): List<LibraryMediaEntity> =
-        libraryItems().filter { folderId in it.folderIds() }.mapNotNull { toEntity(it) }
+        read(emptyList()) { libraryItems().filter { folderId in it.folderIds() }.mapNotNull { toEntity(it) } }
 
     override suspend fun foldersFor(originId: String, mediaId: String): Set<Long> =
-        libraryItems().firstOrNull { originOf(it) == originId && it.str("externalId") == mediaId }?.folderIds() ?: emptySet()
+        read(emptySet()) { libraryItems().firstOrNull { originOf(it) == originId && it.str("externalId") == mediaId }?.folderIds() ?: emptySet() }
 
     override suspend fun createFolder(name: String): Long? = write("create the folder") {
         q("mutation Make(\$name: String!) { createFolder(name: \$name) { id } }", buildJsonObject { put("name", name) })["createFolder"]!!
@@ -88,12 +89,13 @@ class CoreLibrary(context: Context, private val strict: Boolean = false) : Libra
     }
 
     override suspend fun moveFolder(id: Long, delta: Int) {
-        val folders = getFolders().toMutableList()
-        val from = folders.indexOfFirst { it.id == id }
-        val to = from + delta
-        if (from < 0 || to !in folders.indices) return
-        folders.add(to, folders.removeAt(from))
         write("move the folder") {
+            // Read inside the write: a core that can't list folders reports it like any failed change.
+            val folders = foldersNow().toMutableList()
+            val from = folders.indexOfFirst { it.id == id }
+            val to = from + delta
+            if (from < 0 || to !in folders.indices) return@write
+            folders.add(to, folders.removeAt(from))
             folders.forEachIndexed { index, f ->
                 if (f.sortOrder != index) {
                     q("mutation Order(\$f: ID!, \$o: Int!) { reorderFolder(folderId: \$f, sortOrder: \$o) { id } }",
@@ -308,11 +310,13 @@ class CoreLibrary(context: Context, private val strict: Boolean = false) : Libra
     private fun JsonObject.folderIds(): Set<Long> =
         (this["folders"] as? JsonArray).orEmpty().mapNotNull { it.jsonObject.strOrNull("id")?.toLongOrNull() }.toSet()
 
+    /** A failed read gives [fallback] and only logs; with [strict], callers that must tell "empty" from "failed" get the error. */
     private suspend fun <T> read(fallback: T, block: suspend () -> T): T = try {
         withContext(Dispatchers.IO) { block() }
     } catch (e: CancellationException) {
         throw e
     } catch (e: Exception) {
+        if (strict) throw e
         Log.w(TAG, "core read failed", e)
         fallback
     }

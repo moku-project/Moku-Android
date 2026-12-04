@@ -103,6 +103,7 @@ import dev.moku.mobile.ui.theme.MokuSpacing
 import dev.moku.mobile.ui.theme.MokuText
 import dev.moku.mobile.ui.theme.MokuTheme
 import kotlinx.coroutines.Dispatchers
+import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.delay
 import kotlinx.coroutines.launch
 import kotlinx.coroutines.withContext
@@ -211,12 +212,25 @@ fun MediaDetailScreen(
         SeriesPrefs.save(context, prefsKey, f)
     }
 
+    // Each part on its own: the phone's database and the library service fail independently, and neither
+    // should take the page down.
+    suspend fun <T> guarded(what: String, block: suspend () -> T): T? = try {
+        block()
+    } catch (e: CancellationException) {
+        throw e
+    } catch (e: Exception) {
+        android.util.Log.w("MediaDetailScreen", "reading $what", e)
+        null
+    }
+
     suspend fun refreshLocal() {
-        progress = repo.getProgressForMedia(originId, mediaId).associateBy { it.unitId }
-        downloads = device.getDownloads().filter { it.originId == originId && it.mediaId == mediaId }.associate { it.unitId to it.status }
-        if (trackable) tracks = tracking.getTrackLinks(originId, mediaId)
-        folders = repo.getFolders()
-        memberOf = repo.foldersFor(originId, mediaId)
+        guarded("progress") { repo.getProgressForMedia(originId, mediaId) }?.let { list -> progress = list.associateBy { it.unitId } }
+        guarded("downloads") { device.getDownloads() }?.let { all ->
+            downloads = all.filter { it.originId == originId && it.mediaId == mediaId }.associate { it.unitId to it.status }
+        }
+        if (trackable) guarded("tracking") { tracking.getTrackLinks(originId, mediaId) }?.let { tracks = it }
+        guarded("folders") { repo.getFolders() }?.let { folders = it }
+        guarded("folder membership") { repo.foldersFor(originId, mediaId) }?.let { memberOf = it }
         val serverMediaId = state.units.firstOrNull()?.mediaId
         if (serverSide && serverMediaId != null) {
             onServer = runCatching { ServerDownloads.chapterStates(serverMediaId) }.getOrDefault(onServer)
@@ -224,8 +238,8 @@ fun MediaDetailScreen(
     }
 
     LaunchedEffect(originId, mediaId, reloadToken) {
-        val cached = cache.get(originId, mediaId)
-        val inLibrary = repo.isInLibrary(originId, mediaId)
+        val cached = guarded("cached title") { cache.get(originId, mediaId) }
+        val inLibrary = guarded("library") { repo.isInLibrary(originId, mediaId) } ?: false
         if (cached != null) {
             state = DetailState(loading = false, media = cached.media, units = cached.units, inLibrary = inLibrary, sourceName = cached.sourceName, cachedAt = cached.updatedAt, refreshing = true)
         }
@@ -246,8 +260,8 @@ fun MediaDetailScreen(
             ServerSync.rememberServerId(context, originId, mediaId, serverMediaId)
             refreshLocal()
         }
-        if (trackable && state.units.isNotEmpty() && tracking.getTrackLinks(originId, mediaId).isNotEmpty()) {
-            tracks = trackSync.sync(originId, mediaId, state.units)
+        if (trackable && state.units.isNotEmpty() && guarded("tracking") { tracking.getTrackLinks(originId, mediaId) }.orEmpty().isNotEmpty()) {
+            guarded("tracker sync") { trackSync.sync(originId, mediaId, state.units) }?.let { tracks = it }
             refreshLocal()
         }
     }

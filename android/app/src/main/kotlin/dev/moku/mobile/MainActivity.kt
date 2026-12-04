@@ -42,6 +42,9 @@ import dev.moku.mobile.core.SyncNsd
 import dev.moku.mobile.ui.components.MokuToast
 import dev.moku.mobile.core.Core
 import dev.moku.mobile.core.TsunaguCore
+import dev.moku.mobile.core.CoreHealth
+import dev.moku.mobile.ui.components.CoreUnavailableBanner
+import androidx.compose.runtime.rememberCoroutineScope
 import dev.moku.mobile.library.CoreBackup
 import dev.moku.mobile.library.CoreMigration
 import dev.moku.mobile.library.ReadingSessions
@@ -280,8 +283,22 @@ private fun MokuApp() {
             modifier = Modifier.align(Alignment.BottomCenter).navigationBarsPadding().padding(bottom = bottom),
         )
 
+        val health by CoreHealth.state.collectAsState()
+        val coreDown = health is CoreHealth.State.Failed && readerTarget == null && !showBanner
+        val coreScope = rememberCoroutineScope()
+        CoreUnavailableBanner(
+            visible = coreDown,
+            reason = (health as? CoreHealth.State.Failed)?.message,
+            onRetry = {
+                CoreHealth.allowRetry()
+                coreScope.launch(Dispatchers.IO) { runCatching { TsunaguCore.start(context) } }
+            },
+            onShareLog = { CoreHealth.shareLog(context) },
+            modifier = Modifier.align(Alignment.BottomCenter).navigationBarsPadding().padding(bottom = bottom),
+        )
+
         MokuToastHost(
-            bottomPadding = bottom + if (showBanner) 64.dp else 0.dp,
+            bottomPadding = bottom + if (showBanner || coreDown) 64.dp else 0.dp,
             modifier = Modifier.align(Alignment.BottomCenter),
         )
     }
