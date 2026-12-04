@@ -49,7 +49,6 @@ import dev.moku.mobile.library.CoreBackup
 import dev.moku.mobile.library.CoreLibrary
 import dev.moku.mobile.library.CoreMigration
 import dev.moku.mobile.library.ReadingSessions
-import dev.moku.tsunagu.embedded.Embedded
 import android.net.wifi.WifiManager
 import dev.moku.mobile.library.LocalLibraryRepository
 import dev.moku.mobile.library.MediaCache
@@ -114,13 +113,12 @@ class MainActivity : ComponentActivity() {
         super.onResume()
         multicast = (applicationContext.getSystemService(WIFI_SERVICE) as? WifiManager)
             ?.createMulticastLock("moku-sync")?.apply { setReferenceCounted(false); acquire() }
-        SyncNsd.resume()
-        Embedded.syncWake()
+        SyncNsd.onForeground()
     }
 
     override fun onPause() {
         ReadingSessions.close(this)
-        SyncNsd.pause()
+        SyncNsd.onBackground()
         multicast?.release()
         multicast = null
         super.onPause()

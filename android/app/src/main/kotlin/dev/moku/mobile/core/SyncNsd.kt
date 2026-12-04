@@ -25,6 +25,9 @@ object SyncNsd : SyncDiscovery {
     private var nsd: NsdManager? = null
     private val found = ConcurrentHashMap<String, JSONObject>()
     private val resolver = Executors.newSingleThreadExecutor()
+    // Calls into the core wait on its lock, which a core start holds for seconds, so they stay off the main thread.
+    // One thread keeps a quick resume, pause, resume in order.
+    private val foreground = Executors.newSingleThreadExecutor()
     private var discovery: NsdManager.DiscoveryListener? = null
     private var registration: NsdManager.RegistrationListener? = null
     private var advertised = ""
@@ -36,6 +39,15 @@ object SyncNsd : SyncDiscovery {
         nsd = context.applicationContext.getSystemService(NsdManager::class.java)
         Embedded.setSyncDiscovery(this)
     }
+
+    /** For the activity's onResume: discovery, the announcement and a sync wake-up, on a background thread. */
+    fun onForeground() = foreground.execute {
+        resume()
+        runCatching { Embedded.syncWake() }.onFailure { Log.w(TAG, "sync wake", it) }
+    }
+
+    /** For the activity's onPause, after [onForeground] calls queued before it. */
+    fun onBackground() = foreground.execute { pause() }
 
     /** Keeps the list of nearby devices fresh while the app is in front. */
     @Synchronized
