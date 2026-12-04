@@ -3,6 +3,9 @@
 <full-backup-content>
     <include domain="database" path="." />
     <include domain="sharedpref" path="." />
+    <include domain="file" path="core-backup" />
     <exclude domain="sharedpref" path="tsunagu_session.xml" />
     <exclude domain="sharedpref" path="tracker_accounts.xml" />
+    <exclude domain="sharedpref" path="core_migration.xml" />
+    <exclude domain="sharedpref" path="core_extensions.xml" />
 </full-backup-content>

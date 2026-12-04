@@ -10,6 +10,20 @@ object CoreMigration {
     private const val PREFS = "core_migration"
     private const val DONE = "done"
 
+    /**
+     * A phone restored from an older backup can arrive saying the move is done while its core is empty and its
+     * phone database still holds the titles. Starts the move again; true when it did.
+     */
+    suspend fun recoverIfLost(context: Context): Boolean {
+        val prefs = context.getSharedPreferences(PREFS, Context.MODE_PRIVATE)
+        if (!prefs.getBoolean(DONE, false)) return false
+        if (LocalLibraryRepository(context).getLibrary().none { it.originId.startsWith("local:") }) return false
+        // strict: a core that can't answer isn't known to be empty.
+        if (CoreLibrary(context, strict = true).getLibrary().isNotEmpty()) return false
+        reset(context)
+        return true
+    }
+
     suspend fun run(context: Context) {
         val prefs = context.getSharedPreferences(PREFS, Context.MODE_PRIVATE)
         if (prefs.getBoolean(DONE, false)) return

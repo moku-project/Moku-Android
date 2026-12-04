@@ -44,8 +44,8 @@ sealed interface RestoreResult {
         val afterRestart: String? = null,
     ) : RestoreResult
 
-    /** Nothing changed. */
-    data class Rejected(override val message: String) : RestoreResult
+    /** Nothing changed. [unsupported]: this core is too old to take it, so trying again after an update may work. */
+    data class Rejected(override val message: String, val unsupported: Boolean = false) : RestoreResult
 }
 
 /**
@@ -131,7 +131,7 @@ class LocalBackupManager(private val context: Context) {
     }
 
     /** Hands a Tsunagu snapshot to the phone's own Tsunagu, which swaps it in the next time it starts. */
-    private suspend fun restoreSnapshot(file: File): RestoreResult {
+    internal suspend fun restoreSnapshot(file: File): RestoreResult {
         val core = Core.ready(context)
         val request = Request.Builder()
             .url("${core.baseUrl}/api/backups/restore-file")
@@ -147,7 +147,7 @@ class LocalBackupManager(private val context: Context) {
                     afterRestart = "Server backup restored. Your previous library is kept on this phone's Tsunagu as a " +
                         "pre-restore snapshot. Pair Sync with your other devices again to keep them in step.",
                 )
-                it.code == 404 -> RestoreResult.Rejected("Update Moku to restore server backups")
+                it.code == 404 -> RestoreResult.Rejected("Update Moku to restore server backups", unsupported = true)
                 it.code == 400 -> RestoreResult.Rejected(it.body.string().trim().ifEmpty { "Not a Tsunagu backup" }.capitalized())
                 else -> RestoreResult.Rejected("Restore failed (HTTP ${it.code}): ${it.body.string().trim()}")
             }

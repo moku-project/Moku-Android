@@ -42,6 +42,7 @@ import dev.moku.mobile.core.SyncNsd
 import dev.moku.mobile.ui.components.MokuToast
 import dev.moku.mobile.core.Core
 import dev.moku.mobile.core.TsunaguCore
+import dev.moku.mobile.library.CoreBackup
 import dev.moku.mobile.library.CoreMigration
 import dev.moku.mobile.library.ReadingSessions
 import dev.moku.tsunagu.embedded.Embedded
@@ -157,14 +158,26 @@ class MainActivity : ComponentActivity() {
         lifecycleScope.launch(Dispatchers.IO) {
             delay(4_000)
             launched = true
+            // A phone restored from a backup brings its library as a core snapshot; that goes in before anything
+            // else writes to the empty core.
+            val restarting = runCatching { CoreBackup.restoreIfNeeded(this@MainActivity) }
+                .onFailure { Log.w("MainActivity", "restoring the backed-up library failed", it) }.getOrDefault(false)
+            if (restarting) return@launch
+            runCatching {
+                if (CoreMigration.recoverIfLost(this@MainActivity)) withContext(Dispatchers.Main) {
+                    MokuToast.show("Your library wasn't in Moku's library service, so it's being moved there again", long = true)
+                }
+            }.onFailure { Log.w("MainActivity", "checking the moved library failed", it) }
             runCatching { LocalLibraryRepository(this@MainActivity).dropMissingDownloads() }
             // Runs even offline: a server that can't be reached has to say so, not quietly show stale titles.
             ServerSync.check(this@MainActivity)
-            if (!isOnline()) return@launch
-            runCatching { CoreMigration.run(this@MainActivity) }.onFailure { Log.w("MainActivity", "moving the library into the core failed", it) }
-            runCatching { MediaCache(this@MainActivity).syncLibrary() }.onFailure { Log.w("MainActivity", "library metadata sync failed", it) }
-            runCatching { TrackSync(this@MainActivity).syncLibrary() }.onFailure { Log.w("MainActivity", "tracker sync failed", it) }
-            AppUpdater.checkQuietly(this@MainActivity)
+            if (isOnline()) {
+                runCatching { CoreMigration.run(this@MainActivity) }.onFailure { Log.w("MainActivity", "moving the library into the core failed", it) }
+                runCatching { MediaCache(this@MainActivity).syncLibrary() }.onFailure { Log.w("MainActivity", "library metadata sync failed", it) }
+                runCatching { TrackSync(this@MainActivity).syncLibrary() }.onFailure { Log.w("MainActivity", "tracker sync failed", it) }
+                AppUpdater.checkQuietly(this@MainActivity)
+            }
+            runCatching { CoreBackup.snapshotIfDue(this@MainActivity) }.onFailure { Log.w("MainActivity", "snapshotting the library for backup failed", it) }
         }
 
         setContent {

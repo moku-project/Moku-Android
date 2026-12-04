@@ -3,17 +3,27 @@
   Sign-in tokens are encrypted with a Keystore key that never leaves the phone, so a restored copy can't be
   decrypted; they're left out and the new phone signs in again. Cloud backup is capped at 25 MB, so it carries
   the library and settings, while a cable/Wi-Fi transfer also brings downloads and extensions.
+
+  The core's own folder (files/tsunagu) is never copied, since it holds this phone's sync identity. Its library
+  travels as the snapshot in files/core-backup instead, which a new phone restores into its own core. The notes
+  of what the old phone already moved into or installed in its core (core_migration, core_extensions) stay
+  behind too, or the new phone would skip moving its library and uploading its extensions.
 -->
 <data-extraction-rules>
     <cloud-backup>
         <include domain="database" path="." />
         <include domain="sharedpref" path="." />
+        <include domain="file" path="core-backup" />
         <exclude domain="sharedpref" path="tsunagu_session.xml" />
         <exclude domain="sharedpref" path="tracker_accounts.xml" />
+        <exclude domain="sharedpref" path="core_migration.xml" />
+        <exclude domain="sharedpref" path="core_extensions.xml" />
     </cloud-backup>
     <device-transfer>
         <exclude domain="sharedpref" path="tsunagu_session.xml" />
         <exclude domain="sharedpref" path="tracker_accounts.xml" />
+        <exclude domain="sharedpref" path="core_migration.xml" />
+        <exclude domain="sharedpref" path="core_extensions.xml" />
         <exclude domain="file" path="tsunagu" />
     </device-transfer>
 </data-extraction-rules>
