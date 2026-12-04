@@ -63,6 +63,7 @@ import coil.compose.AsyncImage
 import dev.moku.mobile.R
 import dev.moku.mobile.library.DownloadStatus
 import dev.moku.mobile.library.FolderEntity
+import dev.moku.mobile.library.CoreMigration
 import dev.moku.mobile.library.LibraryMediaEntity
 import dev.moku.mobile.library.LocalLibraryRepository
 import dev.moku.mobile.ui.components.ContentTypeFilterController
@@ -106,6 +107,8 @@ private data class LibraryData(
     val folderMembers: Map<Long, Set<String>> = emptyMap(),
     val downloaded: Set<String> = emptySet(),
     val started: Set<String> = emptySet(),
+    /** Phone titles not in the library service yet, with why, shown from the phone database meanwhile. */
+    val moving: Map<String, String> = emptyMap(),
 )
 
 private object LibraryPrefs {
@@ -154,6 +157,8 @@ fun LibraryScreen(
     // Offline in server mode the library is the server's last answer: only what's downloaded can open.
     val offline = serverMode && !reachable
     val activeType = ContentTypeFilterController.current.mediaType
+    val migrationChanges by CoreMigration.changes.collectAsState()
+    var retrying by remember { mutableStateOf(false) }
 
     var loading by remember { mutableStateOf(true) }
     var data by remember { mutableStateOf(LibraryData()) }
@@ -184,14 +189,21 @@ fun LibraryScreen(
         reload++
     }
 
-    LaunchedEffect(activeType, reload, serverMode, reachable) {
+    LaunchedEffect(activeType, reload, serverMode, reachable, migrationChanges) {
         // A library that can't be read shows as empty instead of crashing the app on its first screen.
         val loaded = try {
             withContext(Dispatchers.IO) {
-                val items = if (activeType == null) repo.getLibrary() else repo.getLibrary(activeType)
+                val stored = if (activeType == null) repo.getLibrary() else repo.getLibrary(activeType)
+                // Titles the library service doesn't have yet still belong to the library; they show as moving.
+                val waiting = if (serverMode) emptyList() else runCatching { CoreMigration.waiting(context) }
+                    .onFailure { Log.w("LibraryScreen", "listing titles still to move", it) }.getOrDefault(emptyList())
+                    .filter { activeType == null || it.title.contentType == activeType }
+                    .filter { w -> stored.none { it.key == w.title.key } }
+                val items = stored + waiting.map { it.title }
                 val folders = repo.getFolders()
                 LibraryData(
                     items = items,
+                    moving = waiting.associate { it.title.key to it.reason },
                     folders = folders,
                     folderMembers = folders.associate { f -> f.id to repo.getFolderContents(f.id).map { it.key }.toSet() },
                     downloaded = device.getDownloads(DownloadStatus.DONE).map { "${it.originId}:${it.mediaId}" }.toSet(),
@@ -273,6 +285,17 @@ fun LibraryScreen(
             }
         }
 
+        if (data.moving.isNotEmpty()) {
+            MovingNotice(data.moving, retrying) {
+                retrying = true
+                scope.launch {
+                    withContext(Dispatchers.IO) { runCatching { CoreMigration.run(context) } }
+                    retrying = false
+                    reload++
+                }
+            }
+        }
+
         when {
             loading -> SkeletonPosterGrid(modifier = Modifier.padding(start = MokuSpacing.Sp4, end = MokuSpacing.Sp4, top = MokuSpacing.Sp2))
             data.items.isEmpty() -> EmptyState(
@@ -298,6 +321,7 @@ fun LibraryScreen(
                     LibraryCard(
                         entry = entry,
                         downloaded = entry.key in data.downloaded,
+                        moving = entry.key in data.moving,
                         dimmed = offline && entry.key !in data.downloaded,
                         onClick = {
                             if (offline && entry.key !in data.downloaded) {
@@ -379,7 +403,10 @@ fun LibraryScreen(
                 onCreateFolder = { name -> folders { repo.createFolder(name)?.let { repo.addToFolder(entry.originId, entry.mediaId, it) } } },
                 onRemove = {
                     scope.launch {
-                        withContext(Dispatchers.IO) { repo.removeFromLibrary(entry.originId, entry.mediaId) }
+                        withContext(Dispatchers.IO) {
+                            if (entry.key in data.moving) CoreMigration.drop(context, entry.originId, entry.mediaId)
+                            else repo.removeFromLibrary(entry.originId, entry.mediaId)
+                        }
                         menuFor = null
                         reload++
                     }
@@ -414,7 +441,7 @@ private fun FolderEditChip(hasFolders: Boolean, onClick: () -> Unit) {
 
 @OptIn(ExperimentalFoundationApi::class)
 @Composable
-private fun LibraryCard(entry: LibraryMediaEntity, downloaded: Boolean, dimmed: Boolean, onClick: () -> Unit, onLongClick: () -> Unit) {
+private fun LibraryCard(entry: LibraryMediaEntity, downloaded: Boolean, moving: Boolean, dimmed: Boolean, onClick: () -> Unit, onLongClick: () -> Unit) {
     val colors = MokuTheme.colors
     val haptics = LocalHapticFeedback.current
     val shape = RoundedCornerShape(MokuRadius.Md)
@@ -465,6 +492,21 @@ private fun LibraryCard(entry: LibraryMediaEntity, downloaded: Boolean, dimmed: 
                     Icon(painterResource(R.drawable.ph_download_simple_bold), contentDescription = "Downloaded", tint = Color.White.copy(alpha = 0.85f), modifier = Modifier.size(10.dp))
                 }
             }
+            if (moving) {
+                val badge = RoundedCornerShape(MokuRadius.Sm)
+                Text(
+                    "Moving",
+                    style = MokuText.meta,
+                    color = Color.White.copy(alpha = 0.9f),
+                    modifier = Modifier
+                        .align(Alignment.BottomStart)
+                        .padding(5.dp)
+                        .clip(badge)
+                        .background(Color.Black.copy(alpha = 0.62f))
+                        .border(1.dp, Color.White.copy(alpha = 0.18f), badge)
+                        .padding(horizontal = 5.dp, vertical = 2.dp),
+                )
+            }
         }
         Text(
             entry.title,
@@ -474,6 +516,42 @@ private fun LibraryCard(entry: LibraryMediaEntity, downloaded: Boolean, dimmed: 
             maxLines = 2,
             overflow = TextOverflow.Ellipsis,
         )
+    }
+}
+
+/** Stays while titles wait to move into the library service, with how many, the usual reason, and Retry. */
+@Composable
+private fun MovingNotice(moving: Map<String, String>, retrying: Boolean, onRetry: () -> Unit) {
+    val colors = MokuTheme.colors
+    val shape = RoundedCornerShape(MokuRadius.Md)
+    val n = moving.size
+    val reason = moving.values.groupingBy { it }.eachCount().maxByOrNull { it.value }?.key.orEmpty()
+    Row(
+        Modifier
+            .padding(start = MokuSpacing.Sp4, end = MokuSpacing.Sp4, bottom = MokuSpacing.Sp2)
+            .fillMaxWidth()
+            .clip(shape)
+            .background(colors.bgRaised)
+            .border(1.dp, colors.borderDim, shape)
+            .padding(start = MokuSpacing.Sp3, end = MokuSpacing.Sp2, top = MokuSpacing.Sp2, bottom = MokuSpacing.Sp2),
+        verticalAlignment = Alignment.CenterVertically,
+        horizontalArrangement = Arrangement.spacedBy(MokuSpacing.Sp2),
+    ) {
+        Column(Modifier.weight(1f)) {
+            Text(
+                "$n ${if (n == 1) "title is" else "titles are"} still moving into Moku's library service",
+                style = MokuText.caption, color = colors.textSecondary,
+            )
+            Text(
+                if (moving.values.distinct().size > 1) "Most: ${reason.replaceFirstChar { it.lowercase() }}" else reason,
+                style = MokuText.meta, color = colors.textFaint, maxLines = 2, overflow = TextOverflow.Ellipsis,
+            )
+        }
+        if (retrying) {
+            CircularProgressIndicator(color = colors.accent, strokeWidth = 2.dp, modifier = Modifier.size(18.dp))
+        } else {
+            MokuChip("Retry", selected = false, onClick = onRetry)
+        }
     }
 }
 

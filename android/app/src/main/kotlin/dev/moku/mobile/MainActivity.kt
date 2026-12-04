@@ -180,6 +180,9 @@ class MainActivity : ComponentActivity() {
                 runCatching { MediaCache(this@MainActivity).syncLibrary() }.onFailure { Log.w("MainActivity", "library metadata sync failed", it) }
                 runCatching { TrackSync(this@MainActivity).syncLibrary() }.onFailure { Log.w("MainActivity", "tracker sync failed", it) }
                 AppUpdater.checkQuietly(this@MainActivity)
+            } else {
+                // Titles move by resolving them through their sources, so the move waits; Library says so.
+                CoreMigration.noteOffline(this@MainActivity)
             }
             runCatching { CoreBackup.snapshotIfDue(this@MainActivity) }.onFailure { Log.w("MainActivity", "snapshotting the library for backup failed", it) }
         }

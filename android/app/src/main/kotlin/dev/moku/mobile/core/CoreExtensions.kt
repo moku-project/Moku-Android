@@ -22,6 +22,9 @@ import java.io.File
 import java.io.IOException
 
 // The core needs each extension to create, refresh and sync its titles; the phone still browses and reads through its own copy.
+/** The extension a title comes from isn't on this phone, so the core can't be given a copy. */
+class ExtensionMissingException(val packageName: String) : IOException("$packageName isn't installed on this phone")
+
 object CoreExtensions {
     private val network: NetworkHelper by injectLazy()
     private val lock = Mutex()
@@ -29,7 +32,7 @@ object CoreExtensions {
 
     /** The core's ID for [packageName], uploading the phone's copy first when the core lacks it or it changed. */
     suspend fun id(context: Context, packageName: String, type: MediaContentType): String = lock.withLock {
-        val file = fileOf(context, packageName, type) ?: throw IOException("$packageName isn't installed on this phone")
+        val file = fileOf(context, packageName, type) ?: throw ExtensionMissingException(packageName)
         val prefs = context.getSharedPreferences(PREFS, Context.MODE_PRIVATE)
         val stamp = "${file.length()}:${file.lastModified()}"
         val known = ids ?: installed(context)
