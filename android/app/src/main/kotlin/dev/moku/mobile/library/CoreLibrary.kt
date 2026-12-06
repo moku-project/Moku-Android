@@ -6,6 +6,7 @@ import dev.moku.mobile.backend.BackendMedia
 import dev.moku.mobile.backend.MediaContentType
 import dev.moku.mobile.core.Core
 import dev.moku.mobile.core.CoreExtensions
+import dev.moku.mobile.remote.GraphQLException
 import dev.moku.mobile.remote.str
 import dev.moku.mobile.remote.strOrNull
 import dev.moku.mobile.sync.ServerSync
@@ -30,11 +31,26 @@ class CoreLibrary(context: Context, private val strict: Boolean = false) : Libra
 
     private suspend fun q(query: String, variables: JsonObject? = null) = Core.query(app, query, variables)
 
+    // A title in the core can have several sources. This phone reads a title through one of them, the
+    // extension it has installed, so chapters and progress are asked for per source. Cores before title
+    // sources reject those arguments; then the title's own chapters are the phone source's.
+    private suspend fun <T> perSource(block: suspend (Boolean) -> T): T {
+        if (sourcesKnown != false) {
+            try {
+                return block(true).also { sourcesKnown = true }
+            } catch (e: GraphQLException) {
+                if (e.code != "GRAPHQL_VALIDATION_FAILED") throw e
+                sourcesKnown = false
+            }
+        }
+        return block(false)
+    }
 
     override suspend fun getLibrary(): List<LibraryMediaEntity> = read(emptyList()) { libraryItems().mapNotNull { toEntity(it) } }
 
+    // Any of a title's sources counts: opening the title through a fallback source is still the title.
     override suspend fun isInLibrary(originId: String, mediaId: String): Boolean =
-        read(false) { libraryItems().any { originOf(it) == originId && it.str("externalId") == mediaId } }
+        read(false) { libraryItems().any { item -> sourceKeys(item).any { it == "$originId\u001f$mediaId" } } }
 
     override suspend fun addToLibrary(media: BackendMedia) = setInLibrary(media.originId, media.id, true)
 
@@ -185,8 +201,8 @@ class CoreLibrary(context: Context, private val strict: Boolean = false) : Libra
         write(if (read) "mark them read" else "mark them unread") {
             val id = coreId(originId, mediaId, create = true) ?: return@write
             // Chapters the source added since the core last looked: one refresh brings them all in.
-            unitIds.firstOrNull { it !in chapters(id) }?.let { chapterId(id, originId, mediaId, it) }
-            val known = chapters(id)
+            unitIds.firstOrNull { it !in chapters(id, originId, mediaId) }?.let { chapterId(id, originId, mediaId, it) }
+            val known = chapters(id, originId, mediaId)
             val ids = unitIds.mapNotNull { known[it] }
             if (ids.size < unitIds.size) Log.w(TAG, "${unitIds.size - ids.size} chapters aren't on the core; not marked")
             if (ids.isEmpty()) return@write
@@ -200,8 +216,15 @@ class CoreLibrary(context: Context, private val strict: Boolean = false) : Libra
 
     override suspend fun getProgressForMedia(originId: String, mediaId: String): List<ReadingProgressEntity> = read(emptyList()) {
         val id = coreId(originId, mediaId, create = false) ?: return@read emptyList()
-        val rows = q("query Progress(\$m: ID!) { readingProgress(mediaId: \$m) { $PROGRESS } }", buildJsonObject { put("m", id) })["readingProgress"]!!
-            .jsonArray.map { it.jsonObject }
+        val rows = perSource { per ->
+            if (per) {
+                val (type, packageName) = parseOrigin(originId) ?: return@perSource JsonArray(emptyList())
+                q("query Progress(\$m: ID!, \$e: ID, \$x: String) { readingProgress(mediaId: \$m, extensionId: \$e, externalId: \$x) { $PROGRESS } }",
+                    buildJsonObject { put("m", id); put("e", CoreExtensions.id(app, packageName, type)); put("x", mediaId) })["readingProgress"]!!.jsonArray
+            } else {
+                q("query Progress(\$m: ID!) { readingProgress(mediaId: \$m) { $PROGRESS } }", buildJsonObject { put("m", id) })["readingProgress"]!!.jsonArray
+            }
+        }.map { it.jsonObject }
         toProgress(originId, mediaId, id, rows)
     }
 
@@ -240,7 +263,7 @@ class CoreLibrary(context: Context, private val strict: Boolean = false) : Libra
 
     private suspend fun toProgress(originId: String, mediaId: String, coreId: String, rows: List<JsonObject>): List<ReadingProgressEntity> {
         if (rows.isEmpty()) return emptyList()
-        val units = chapters(coreId).entries.associate { (unit, chapter) -> chapter to unit }
+        val units = chapters(coreId, originId, mediaId).entries.associate { (unit, chapter) -> chapter to unit }
         return rows.mapNotNull { row ->
             val unit = units[row.str("chapterId")] ?: return@mapNotNull null
             ReadingProgressEntity(
@@ -265,27 +288,41 @@ class CoreLibrary(context: Context, private val strict: Boolean = false) : Libra
         if (!create) return null
         val (type, packageName) = parseOrigin(originId) ?: return null
         val extension = CoreExtensions.id(app, packageName, type)
-        val media = q("query Resolve(\$e: ID!, \$x: String!) { resolveMedia(extensionId: \$e, externalId: \$x) { id chapters { id externalId } } }",
+        // The phone's entry may be any of the title's sources; the core finds the title either way.
+        val media = q("query Resolve(\$e: ID!, \$x: String!) { resolveMedia(extensionId: \$e, externalId: \$x) { id } }",
             buildJsonObject { put("e", extension); put("x", mediaId) })["resolveMedia"]!!.jsonObject
         val id = media.str("id")
         mediaIds[key] = id
-        chapterIds[id] = media.chapterMap()
         return id
     }
 
-    /** Phone unit ID (the chapter's source URL) to the core's chapter ID. */
-    // Read from what the core stored; media(id) would also mark the title as viewed.
-    private suspend fun chapters(coreId: String): Map<String, String> =
-        chapterIds[coreId] ?: q("query Chapters(\$m: ID!) { chapters(mediaId: \$m) { id externalId } }", buildJsonObject { put("m", coreId) })
-            .chapterMap().also { chapterIds[coreId] = it }
+    /**
+     * Phone unit ID (the chapter's source URL) to the core's chapter ID, for the source this phone reads
+     * the title through. Read from what the core stored; media(id) would also mark the title as viewed.
+     */
+    private suspend fun chapters(coreId: String, originId: String, mediaId: String): Map<String, String> {
+        val key = "$coreId\u001f$originId\u001f$mediaId"
+        chapterIds[key]?.let { return it }
+        val list = perSource { per ->
+            val parsed = parseOrigin(originId)
+            if (per && parsed != null) {
+                q("query Chapters(\$m: ID!, \$e: ID, \$x: String) { chapters(mediaId: \$m, extensionId: \$e, externalId: \$x) { id externalId } }",
+                    buildJsonObject { put("m", coreId); put("e", CoreExtensions.id(app, parsed.second, parsed.first)); put("x", mediaId) })
+            } else {
+                q("query Chapters(\$m: ID!) { chapters(mediaId: \$m) { id externalId } }", buildJsonObject { put("m", coreId) })
+            }
+        }
+        return list.chapterMap().also { chapterIds[key] = it }
+    }
 
     // A chapter the source added since the core last looked needs the core to fetch the list again.
     private suspend fun chapterId(coreId: String, originId: String, mediaId: String, unitId: String): String? {
-        chapters(coreId)[unitId]?.let { return it }
+        chapters(coreId, originId, mediaId)[unitId]?.let { return it }
         val (type, packageName) = parseOrigin(originId) ?: return null
-        val media = q("query Resolve(\$e: ID!, \$x: String!) { resolveMedia(extensionId: \$e, externalId: \$x, syncChapters: true) { chapters { id externalId } } }",
-            buildJsonObject { put("e", CoreExtensions.id(app, packageName, type)); put("x", mediaId) })["resolveMedia"]!!.jsonObject
-        return media.chapterMap().also { chapterIds[coreId] = it }[unitId]
+        q("query Resolve(\$e: ID!, \$x: String!) { resolveMedia(extensionId: \$e, externalId: \$x, syncChapters: true) { id } }",
+            buildJsonObject { put("e", CoreExtensions.id(app, packageName, type)); put("x", mediaId) })
+        chapterIds.remove("$coreId\u001f$originId\u001f$mediaId")
+        return chapters(coreId, originId, mediaId)[unitId]
     }
 
     private fun JsonObject.chapterMap(): Map<String, String> =
@@ -296,28 +333,43 @@ class CoreLibrary(context: Context, private val strict: Boolean = false) : Libra
         val all = mutableListOf<JsonObject>()
         var offset = 0
         while (true) {
-            val page = q(
-                """query Library(${'$'}offset: Int!) {
-                    library(filter: { inLibrary: true, contentFilter: false }, limit: 100, offset: ${'$'}offset) {
-                        hasMore
-                        items {
-                            id externalId contentType title thumbnailUrl description status author artist genres addedAt lastViewedAt
-                            source { packageName }
-                            folders { id }
-                            readingProgress { $PROGRESS }
+            val page = perSource { per ->
+                q(
+                    """query Library(${'$'}offset: Int!) {
+                        library(filter: { inLibrary: true, contentFilter: false }, limit: 100, offset: ${'$'}offset) {
+                            hasMore
+                            items {
+                                id externalId contentType title thumbnailUrl description status author artist genres addedAt lastViewedAt
+                                source { packageName }
+                                ${if (per) "sources { packageName externalId }" else ""}
+                                folders { id }
+                                readingProgress { $PROGRESS }
+                            }
                         }
-                    }
-                }""",
-                buildJsonObject { put("offset", offset) },
-            )["library"]!!.jsonObject
+                    }""",
+                    buildJsonObject { put("offset", offset) },
+                )["library"]!!.jsonObject
+            }
             val batch = page["items"]!!.jsonArray.map { it.jsonObject }
             all += batch
             if (page["hasMore"]?.jsonPrimitive?.content != "true" || batch.isEmpty()) break
             offset += batch.size
         }
-        for (item in all) originOf(item)?.let { mediaIds["$it\u001f${item.str("externalId")}"] = item.str("id") }
+        for (item in all) sourceKeys(item).forEach { mediaIds[it] = item.str("id") }
         recent = Memo(System.currentTimeMillis(), all)
         return all
+    }
+
+    /** `origin\u001fentry` for every source of a library title this phone could open it through, active first. */
+    private fun sourceKeys(item: JsonObject): List<String> {
+        val type = MediaContentType.entries.firstOrNull { it.name == item.str("contentType").uppercase() } ?: return emptyList()
+        val keys = mutableListOf<String>()
+        originOf(item)?.let { keys += "$it\u001f${item.str("externalId")}" }
+        for (s in (item["sources"] as? JsonArray).orEmpty().map { it.jsonObject }) {
+            val packageName = s.strOrNull("packageName")?.takeIf { it.isNotEmpty() } ?: continue
+            keys += "local:${type.name.lowercase()}:$packageName\u001f${s.str("externalId")}"
+        }
+        return keys.distinct()
     }
 
     // Titles with no source, like the core's local files, have nothing this phone can open them through.
@@ -390,5 +442,7 @@ class CoreLibrary(context: Context, private val strict: Boolean = false) : Libra
         @Volatile var recent: Memo? = null
         val mediaIds = ConcurrentHashMap<String, String>()
         val chapterIds = ConcurrentHashMap<String, Map<String, String>>()
+        // Whether the core takes per-source arguments; null until the first query finds out.
+        @Volatile var sourcesKnown: Boolean? = null
     }
 }
