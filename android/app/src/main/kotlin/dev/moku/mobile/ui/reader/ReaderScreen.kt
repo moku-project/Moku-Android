@@ -57,7 +57,7 @@ import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.launch
 import kotlinx.coroutines.withContext
 import java.io.File
-import kotlin.math.roundToInt
+import kotlin.math.floor
 
 private sealed interface ReaderState {
     data object Loading : ReaderState
@@ -203,12 +203,12 @@ fun ReaderScreen(originId: String, mediaId: String, unitId: String, onBack: () -
                         nav = nav,
                         seriesKey = seriesKey,
                         initial = loaded,
-                        startPage = resume?.let { (it.progress * count).roundToInt() - 1 }?.coerceAtLeast(0) ?: 0,
+                        startPage = resume?.let { floor(it.progress * count + 1e-4f).toInt().coerceAtMost(count - 1).coerceAtLeast(0) } ?: 0,
                         units = units,
                         load = loadQuietly,
                     ) { id, index, total ->
                         visibleId = id
-                        save(id, (index + 1f) / total, index >= total - 1, page = index + 1)
+                        save(id, if (index >= total - 1) 1f else index.toFloat() / total, index >= total - 1, page = index + 1)
                     }
                 }
                 is BackendUnitContent.Text -> NovelReaderScreen(
