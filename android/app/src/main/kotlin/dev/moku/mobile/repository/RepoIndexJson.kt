@@ -2,6 +2,7 @@ package dev.moku.mobile.repository
 
 import dev.moku.mobile.extension.repo.ExtensionRepositoryClient
 import dev.moku.mobile.extension.repo.RepoExtension
+import dev.moku.mobile.extension.repo.sourceLang
 import eu.kanade.tachiyomi.network.NetworkHelper
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.withContext
@@ -55,6 +56,7 @@ class GenericRepoIndexClient {
         network.appClient.newCall(Request.Builder().url(indexUrl).build()).execute().use { response ->
             if (!response.isSuccessful) throw IOException("Couldn't load $indexUrl (HTTP ${response.code})")
             val body = response.body.string()
+            if (body.trimStart().startsWith("{")) return@use protoJsonIndex(JSONObject(body))
             if (JSONArray(body).optJSONObject(0)?.has("pkg") == false) return@use lnReaderPlugins(body)
             json.decodeFromString<List<JsonRepoExtension>>(body).map {
                 RepoExtension(
@@ -69,6 +71,27 @@ class GenericRepoIndexClient {
                     lang = it.lang,
                 )
             }
+        }
+    }
+
+    // index.json: the same message as index.pb, in protobuf's JSON form.
+    private fun protoJsonIndex(index: JSONObject): List<RepoExtension> {
+        val list = index.optJSONObject("extensionList")?.optJSONArray("extensions") ?: return emptyList()
+        return (0 until list.length()).map { i ->
+            val o = list.getJSONObject(i)
+            val res = o.optJSONObject("resources") ?: JSONObject()
+            val sources = o.optJSONArray("sources") ?: JSONArray()
+            RepoExtension(
+                name = o.optString("name"),
+                packageName = o.optString("packageName"),
+                apkUrl = res.optString("apkUrl"),
+                jarUrl = res.optString("jarUrl"),
+                iconUrl = res.optString("iconUrl"),
+                versionName = o.optString("versionName"),
+                versionCode = o.optString("versionCode").toLongOrNull() ?: 0,
+                isNsfw = o.optString("contentWarning") == "CONTENT_WARNING_NSFW",
+                lang = sourceLang((0 until sources.length()).map { sources.getJSONObject(it).optString("language").lowercase().substringBefore(",").trim() }),
+            )
         }
     }
 
