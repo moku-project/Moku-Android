@@ -7,8 +7,11 @@ import android.content.Intent
 import android.net.Uri
 import android.text.format.DateFormat
 import android.text.format.Formatter
+import android.util.Log
+import androidx.activity.compose.BackHandler
 import androidx.compose.foundation.background
 import androidx.compose.foundation.border
+import androidx.compose.foundation.clickable
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
@@ -37,6 +40,7 @@ import androidx.compose.ui.unit.dp
 import coil.compose.AsyncImage
 import dev.moku.mobile.R
 import dev.moku.mobile.backend.MediaContentType
+import dev.moku.mobile.core.CoreExtensions
 import dev.moku.mobile.extension.ExtensionInstaller
 import dev.moku.mobile.extension.ExtensionLoader
 import dev.moku.mobile.extension.RuntimeBootstrap
@@ -50,12 +54,14 @@ import dev.moku.mobile.repository.InstalledExtensionEntity
 import dev.moku.mobile.repository.LocalRepositoryManager
 import dev.moku.mobile.repository.RepositoryEntity
 import dev.moku.mobile.ui.components.MokuToast
+import dev.moku.mobile.ui.components.PushSwitcher
 import dev.moku.mobile.ui.components.SkeletonRows
 import dev.moku.mobile.ui.components.pressable
 import dev.moku.mobile.ui.components.rememberHaptics
 import dev.moku.mobile.ui.settings.ActionChip
 import dev.moku.mobile.ui.settings.Danger
 import dev.moku.mobile.ui.settings.GroupDivider
+import dev.moku.mobile.ui.settings.MokuSwitch
 import dev.moku.mobile.ui.settings.SettingsGroup
 import dev.moku.mobile.ui.settings.SettingsPage
 import dev.moku.mobile.ui.settings.SettingsRow
@@ -64,14 +70,14 @@ import dev.moku.mobile.ui.theme.MokuRadius
 import dev.moku.mobile.ui.theme.MokuSpacing
 import dev.moku.mobile.ui.theme.MokuText
 import dev.moku.mobile.ui.theme.MokuTheme
-import eu.kanade.tachiyomi.animesource.AnimeCatalogueSource
+import dev.moku.mobile.ui.search.SearchBackends
 import eu.kanade.tachiyomi.animesource.online.AnimeHttpSource
-import eu.kanade.tachiyomi.source.CatalogueSource
 import eu.kanade.tachiyomi.source.online.HttpSource
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.launch
 import kotlinx.coroutines.withContext
 import java.util.Date
+import java.util.Locale
 
 /** What the page is about: an installed extension, a repository listing, or both. */
 data class ExtensionRef(
@@ -81,7 +87,7 @@ data class ExtensionRef(
     val contentType: MediaContentType,
 )
 
-private data class SourceInfo(val name: String, val lang: String, val id: String, val baseUrl: String?, val latest: Boolean?)
+private data class SourceInfo(val extensionId: String, val name: String, val lang: String, val baseUrl: String?, val source: Any?)
 
 private data class ExtensionFacts(
     val sources: List<SourceInfo>,
@@ -105,14 +111,14 @@ private suspend fun loadFacts(context: Context, ref: ExtensionRef): ExtensionFac
         when (ref.contentType) {
             MediaContentType.MANGA -> ExtensionLoader.loadManga(context, apk).let { ext ->
                 Triple(
-                    ext.sources.map { s -> SourceInfo(s.name, s.lang, s.id.toString(), (s as? HttpSource)?.baseUrl, (s as? CatalogueSource)?.supportsLatest) },
+                    ext.languages.map { (id, s) -> SourceInfo(id, s.name, s.lang, (s as? HttpSource)?.baseUrl, s) },
                     ext.signingFingerprint,
                     apk.length(),
                 )
             }
             MediaContentType.ANIME -> ExtensionLoader.loadAnime(context, apk).let { ext ->
                 Triple(
-                    ext.sources.map { s -> SourceInfo(s.name, s.lang, s.id.toString(), (s as? AnimeHttpSource)?.baseUrl, (s as? AnimeCatalogueSource)?.supportsLatest) },
+                    ext.languages.map { (id, s) -> SourceInfo(id, s.name, s.lang, (s as? AnimeHttpSource)?.baseUrl, s) },
                     ext.signingFingerprint,
                     apk.length(),
                 )
@@ -120,7 +126,7 @@ private suspend fun loadFacts(context: Context, ref: ExtensionRef): ExtensionFac
             MediaContentType.NOVEL -> {
                 val js = NovelPluginCache.load(context, ref.packageName) ?: error("Plugin script is missing")
                 val ext = NovelPluginLoader.load(context, ref.packageName, js)
-                Triple(listOf(SourceInfo(ext.name, ext.lang, ext.id, ext.site, null)), null, js.length.toLong())
+                Triple(listOf(SourceInfo(ref.packageName, ext.name, ext.lang, ext.site, null)), null, js.length.toLong())
             }
         }
     }
@@ -151,9 +157,28 @@ fun ExtensionDetailPage(
     val update = installed != null && latest != null && latest.versionName != installed?.versionName
 
     var allSources by remember { mutableStateOf(false) }
+    // Whether each further language shows in Discover, as the core keeps it.
+    var shown by remember { mutableStateOf<Map<String, Boolean>>(emptyMap()) }
+    var settingsFor by remember { mutableStateOf<SourceInfo?>(null) }
 
     LaunchedEffect(installed?.versionName) {
-        facts = if (installed != null) loadFacts(context, ref) else null
+        val f = if (installed != null) loadFacts(context, ref) else null
+        facts = f
+        if (f != null && f.sources.size > 1) {
+            shown = runCatching { CoreExtensions.sources(context, ref.packageName, ref.contentType, f.sources.size) }
+                .onFailure { Log.w("ExtensionDetail", "reading the core's languages", it) }
+                .getOrDefault(emptyList()).associate { it.extensionId to it.enabled }
+        }
+    }
+
+    fun show(s: SourceInfo, on: Boolean) = scope.launch {
+        shown = shown + (s.extensionId to on)
+        runCatching { CoreExtensions.setEnabled(context, s.extensionId, on) }
+            .onSuccess { onChanged() }
+            .onFailure {
+                shown = shown + (s.extensionId to !on)
+                MokuToast.show("Couldn't change ${languageName(s.lang)}: ${it.message}")
+            }
     }
 
     fun install() {
@@ -174,120 +199,142 @@ fun ExtensionDetailPage(
         }
     }
 
-    SettingsPage(name, onBack = onBack) {
-        item { Header(name, latest?.iconUrl, installed, latest, ref.contentType, busy, update, onInstall = ::install) }
-
-        installed?.let { ext ->
-            item {
-                SettingsGroup {
-                    SettingsToggleRow(
-                        "Enabled",
-                        checked = ext.enabled,
-                        icon = R.drawable.ph_shield_check_light,
-                        subtitle = if (ext.enabled) "Shows up in Discover and search" else "Hidden from Discover and search",
-                        onCheckedChange = { on ->
-                            installed = ext.copy(enabled = on)
-                            scope.launch { manager.setEnabled(ext.packageName, on); onChanged() }
-                        },
-                    )
-                }
-            }
+    BackHandler(enabled = settingsFor != null) { settingsFor = null }
+    PushSwitcher(settingsFor, depth = { if (it == null) 0 else 1 }) { open ->
+        if (open != null) {
+            val many = (facts?.sources?.size ?: 0) > 1
+            SourceSettingsPage(
+                title = if (many) "${open.name} · ${languageName(open.lang)}" else open.name,
+                source = open.source,
+                website = open.baseUrl,
+                onBack = { settingsFor = null },
+                // Discover keeps its own copy of the source loaded, which may have read the old values.
+                onChanged = { SearchBackends.invalidate(ref.packageName) },
+            )
+            return@PushSwitcher
         }
+        SettingsPage(name, onBack = onBack) {
+            item { Header(name, latest?.iconUrl, installed, latest, ref.contentType, busy, update, onInstall = ::install) }
 
-        if (installed != null) {
-            val f = facts
-            item {
-                when {
-                    f == null -> SkeletonRows(2)
-                    f.error != null -> SettingsGroup("Sources") {
-                        SettingsRow("Couldn't load this extension", icon = R.drawable.ph_warning_circle_light, subtitle = f.error, danger = true)
-                    }
-                    else -> SettingsGroup(if (f.sources.size == 1) "Source" else "Sources · ${f.sources.size}") {
-                        val visible = if (allSources || f.sources.size <= 6) f.sources else f.sources.take(5)
-                        visible.forEachIndexed { i, s ->
-                            if (i > 0) GroupDivider()
-                            SettingsRow(
-                                s.name,
-                                icon = R.drawable.ph_globe_light,
-                                subtitle = listOfNotNull(s.lang.uppercase().takeIf { it.isNotBlank() }, s.baseUrl?.removePrefix("https://")?.removePrefix("http://"))
-                                    .joinToString(" · "),
-                                trailing = if (s.baseUrl != null) {
-                                    { Icon(painterResource(R.drawable.ph_arrow_square_out_light), contentDescription = "Open website", tint = colors.textFaint, modifier = Modifier.size(16.dp)) }
-                                } else null,
-                                onClick = s.baseUrl?.let { url -> { openUrl(context, url) } },
-                            )
-                        }
-                        if (visible.size < f.sources.size) {
-                            GroupDivider()
-                            SettingsRow("Show all ${f.sources.size}", icon = R.drawable.ph_list_bullets_light, chevron = true) { allSources = true }
-                        }
-                    }
-                }
-            }
-            if (f != null && f.error == null) {
+            installed?.let { ext ->
                 item {
-                    SettingsGroup("In your library") {
-                        SettingsRow(
-                            "${f.libraryTitles} ${if (f.libraryTitles == 1) "title" else "titles"}",
-                            icon = R.drawable.ph_books_light,
-                            subtitle = "${f.downloaded} downloaded ${if (ref.contentType == MediaContentType.ANIME) "episode" else "chapter"}${if (f.downloaded == 1) "" else "s"}",
+                    SettingsGroup {
+                        SettingsToggleRow(
+                            "Enabled",
+                            checked = ext.enabled,
+                            icon = R.drawable.ph_shield_check_light,
+                            subtitle = if (ext.enabled) "Shows up in Discover and search" else "Hidden from Discover and search",
+                            onCheckedChange = { on ->
+                                installed = ext.copy(enabled = on)
+                                scope.launch { manager.setEnabled(ext.packageName, on); onChanged() }
+                            },
                         )
                     }
                 }
             }
-        }
 
-        item {
-            val f = facts
-            SettingsGroup("Details") {
-                InfoRow("Package", ref.packageName, mono = true, copy = true)
-                GroupDivider()
-                InfoRow("Version", installed?.versionName?.let { v -> if (update) "$v → ${latest.versionName}" else v } ?: latest?.versionName ?: "—")
-                GroupDivider()
-                InfoRow("Type", ref.contentType.name.lowercase().replaceFirstChar { it.uppercase() })
-                GroupDivider()
-                InfoRow("Language", (installed?.lang ?: latest?.lang)?.uppercase()?.ifBlank { null } ?: "—")
-                if (repository != null) {
-                    GroupDivider()
-                    InfoRow("Repository", repository.name ?: Uri.parse(repository.indexUrl).host ?: repository.indexUrl)
+            if (installed != null) {
+                val f = facts
+                item {
+                    when {
+                        f == null -> SkeletonRows(2)
+                        f.error != null -> SettingsGroup("Sources") {
+                            SettingsRow("Couldn't load this extension", icon = R.drawable.ph_warning_circle_light, subtitle = f.error, danger = true)
+                        }
+                        else -> SettingsGroup(
+                            if (f.sources.size == 1) "Source" else "Languages · ${f.sources.size}",
+                            footer = if (shown.isNotEmpty()) "Languages switched on show up in Discover as sources of their own." else null,
+                        ) {
+                            val visible = if (allSources || f.sources.size <= 6) f.sources else f.sources.take(5)
+                            // Languages name the rows, unless two sources share one.
+                            val byLang = f.sources.size > 1 && f.sources.map { it.lang }.distinct().size == f.sources.size
+                            visible.forEachIndexed { i, s ->
+                                if (i > 0) GroupDivider()
+                                val on = shown[s.extensionId]?.takeIf { s.extensionId != ref.packageName }
+                                SettingsRow(
+                                    if (byLang) languageName(s.lang) else s.name,
+                                    icon = R.drawable.ph_globe_light,
+                                    subtitle = listOfNotNull(s.lang.uppercase().takeIf { it.isNotBlank() }, s.baseUrl?.removePrefix("https://")?.removePrefix("http://"))
+                                        .joinToString(" · "),
+                                    trailing = on?.let { checked ->
+                                        { Box(Modifier.clip(RoundedCornerShape(MokuRadius.Lg)).clickable { show(s, !checked) }) { MokuSwitch(checked) } }
+                                    },
+                                    chevron = true,
+                                    onClick = { settingsFor = s },
+                                )
+                            }
+                            if (visible.size < f.sources.size) {
+                                GroupDivider()
+                                SettingsRow("Show all ${f.sources.size}", icon = R.drawable.ph_list_bullets_light, chevron = true) { allSources = true }
+                            }
+                        }
+                    }
                 }
-                installed?.let {
-                    GroupDivider()
-                    InfoRow("Installed", DateFormat.getMediumDateFormat(context).format(Date(it.installedAt)))
-                }
-                f?.sizeBytes?.let {
-                    GroupDivider()
-                    InfoRow("Size", Formatter.formatShortFileSize(context, it))
-                }
-                f?.fingerprint?.let {
-                    GroupDivider()
-                    InfoRow("Signature", it.take(23), mono = true, copy = true, copyValue = it)
-                }
-                if (latest?.isNsfw == true) {
-                    GroupDivider()
-                    InfoRow("Content", "18+")
+                if (f != null && f.error == null) {
+                    item {
+                        SettingsGroup("In your library") {
+                            SettingsRow(
+                                "${f.libraryTitles} ${if (f.libraryTitles == 1) "title" else "titles"}",
+                                icon = R.drawable.ph_books_light,
+                                subtitle = "${f.downloaded} downloaded ${if (ref.contentType == MediaContentType.ANIME) "episode" else "chapter"}${if (f.downloaded == 1) "" else "s"}",
+                            )
+                        }
+                    }
                 }
             }
-        }
 
-        installed?.let { ext ->
             item {
-                SettingsGroup(footer = if (confirmRemove && (facts?.libraryTitles ?: 0) > 0) "Your library titles from this source stay, but won't update until it's installed again." else null) {
-                    SettingsRow(
-                        if (confirmRemove) "Tap again to uninstall" else "Uninstall",
-                        icon = R.drawable.ph_trash_light,
-                        danger = true,
-                    ) {
-                        if (!confirmRemove) {
-                            haptics.longPress()
-                            confirmRemove = true
-                            return@SettingsRow
-                        }
-                        scope.launch {
-                            manager.uninstallExtension(ext.packageName)
-                            MokuToast.show("${ext.name} removed")
-                            onChanged()
-                            onBack()
+                val f = facts
+                SettingsGroup("Details") {
+                    InfoRow("Package", ref.packageName, mono = true, copy = true)
+                    GroupDivider()
+                    InfoRow("Version", installed?.versionName?.let { v -> if (update) "$v → ${latest.versionName}" else v } ?: latest?.versionName ?: "—")
+                    GroupDivider()
+                    InfoRow("Type", ref.contentType.name.lowercase().replaceFirstChar { it.uppercase() })
+                    GroupDivider()
+                    InfoRow("Language", (installed?.lang ?: latest?.lang)?.uppercase()?.ifBlank { null } ?: "—")
+                    if (repository != null) {
+                        GroupDivider()
+                        InfoRow("Repository", repository.name ?: Uri.parse(repository.indexUrl).host ?: repository.indexUrl)
+                    }
+                    installed?.let {
+                        GroupDivider()
+                        InfoRow("Installed", DateFormat.getMediumDateFormat(context).format(Date(it.installedAt)))
+                    }
+                    f?.sizeBytes?.let {
+                        GroupDivider()
+                        InfoRow("Size", Formatter.formatShortFileSize(context, it))
+                    }
+                    f?.fingerprint?.let {
+                        GroupDivider()
+                        InfoRow("Signature", it.take(23), mono = true, copy = true, copyValue = it)
+                    }
+                    if (latest?.isNsfw == true) {
+                        GroupDivider()
+                        InfoRow("Content", "18+")
+                    }
+                }
+            }
+
+            installed?.let { ext ->
+                item {
+                    SettingsGroup(footer = if (confirmRemove && (facts?.libraryTitles ?: 0) > 0) "Your library titles from this source stay, but won't update until it's installed again." else null) {
+                        SettingsRow(
+                            if (confirmRemove) "Tap again to uninstall" else "Uninstall",
+                            icon = R.drawable.ph_trash_light,
+                            danger = true,
+                        ) {
+                            if (!confirmRemove) {
+                                haptics.longPress()
+                                confirmRemove = true
+                                return@SettingsRow
+                            }
+                            scope.launch {
+                                manager.uninstallExtension(ext.packageName)
+                                MokuToast.show("${ext.name} removed")
+                                onChanged()
+                                onBack()
+                            }
                         }
                     }
                 }
@@ -404,7 +451,15 @@ private fun InfoRow(label: String, value: String, mono: Boolean = false, copy: B
     }
 }
 
-private fun openUrl(context: Context, url: String) {
+internal fun openUrl(context: Context, url: String) {
     runCatching { context.startActivity(Intent(Intent.ACTION_VIEW, Uri.parse(url)).addFlags(Intent.FLAG_ACTIVITY_NEW_TASK)) }
         .onFailure { MokuToast.show("No app can open that link") }
+}
+
+/** A language code as people read it, such as "Spanish (Latin America)" for es-419. */
+internal fun languageName(lang: String): String = when (lang.lowercase()) {
+    "", "all" -> "All languages"
+    "multi" -> "Multiple languages"
+    "other" -> "Other"
+    else -> Locale.forLanguageTag(lang).getDisplayName(Locale.getDefault()).ifBlank { lang }.replaceFirstChar { it.titlecase(Locale.getDefault()) }
 }
