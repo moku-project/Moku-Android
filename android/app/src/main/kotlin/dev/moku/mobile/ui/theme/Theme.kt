@@ -160,3 +160,10 @@ fun MokuAppTheme(content: @Composable () -> Unit) {
         }
     }
 }
+
+// Chrome drawn over video or a black page stays dark under a light theme.
+@Composable
+fun DarkChrome(content: @Composable () -> Unit) {
+    val palette = MokuTheme.colors
+    CompositionLocalProvider(LocalMokuPalette provides if (palette.isLight) MokuPalettes.Dark else palette, content = content)
+}

@@ -9,7 +9,6 @@ import androidx.compose.animation.AnimatedVisibility
 import androidx.compose.animation.fadeIn
 import androidx.compose.animation.fadeOut
 import androidx.compose.foundation.background
-import androidx.compose.foundation.border
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.gestures.detectTapGestures
 import androidx.compose.foundation.layout.Arrangement
@@ -27,6 +26,7 @@ import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.widthIn
 import androidx.compose.foundation.layout.windowInsetsPadding
 import androidx.compose.foundation.rememberScrollState
+import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.foundation.verticalScroll
 import androidx.compose.material3.CircularProgressIndicator
@@ -78,7 +78,9 @@ import kotlinx.coroutines.launch
 import dev.moku.mobile.ui.components.MokuChip
 import dev.moku.mobile.ui.components.MokuSectionLabel
 import dev.moku.mobile.ui.settings.ActionChip
+import dev.moku.mobile.ui.theme.DarkChrome
 import dev.moku.mobile.ui.theme.MokuRadius
+import dev.moku.mobile.ui.theme.accentContrast
 import dev.moku.mobile.ui.theme.MokuSpacing
 import dev.moku.mobile.ui.theme.MokuText
 import dev.moku.mobile.ui.theme.MokuTheme
@@ -89,7 +91,6 @@ private const val SEEK_MS = 10_000L
 
 private data class TextTrack(val label: String, val group: Tracks.Group)
 
-@OptIn(UnstableApi::class, ExperimentalMaterial3Api::class)
 @Composable
 internal fun VideoPlayerScreen(
     nav: ReaderNav,
@@ -97,6 +98,19 @@ internal fun VideoPlayerScreen(
     startSeconds: Double?,
     offline: Boolean,
     reload: (suspend () -> BackendUnitContent.Video?)? = null,
+    onProgress: (positionSeconds: Double, durationSeconds: Double) -> Unit,
+) {
+    DarkChrome { Player(nav, video, startSeconds, offline, reload, onProgress) }
+}
+
+@OptIn(UnstableApi::class, ExperimentalMaterial3Api::class)
+@Composable
+private fun Player(
+    nav: ReaderNav,
+    video: BackendUnitContent.Video,
+    startSeconds: Double?,
+    offline: Boolean,
+    reload: (suspend () -> BackendUnitContent.Video?)?,
     onProgress: (positionSeconds: Double, durationSeconds: Double) -> Unit,
 ) {
     val context = LocalContext.current
@@ -461,16 +475,14 @@ internal fun VideoPlayerScreen(
 @Composable
 private fun RoundControl(@DrawableRes icon: Int, label: String, size: Int, accent: Boolean = false, onClick: () -> Unit) {
     val colors = MokuTheme.colors
-    val shape = RoundedCornerShape(MokuRadius.Xxl + 4.dp)
     Box(
         Modifier
             .size(size.dp)
-            .pressable(shape, onClick = onClick)
-            .background(if (accent) colors.accent else Color.White.copy(alpha = 0.12f))
-            .border(1.dp, if (accent) colors.accentBright.copy(alpha = 0.5f) else Color.White.copy(alpha = 0.16f), shape),
+            .pressable(CircleShape, onClick = onClick)
+            .background(if (accent) colors.accent else Color.Black.copy(alpha = 0.4f)),
         contentAlignment = Alignment.Center,
     ) {
-        Icon(painterResource(icon), contentDescription = label, tint = if (accent) colors.accentFg else Color.White, modifier = Modifier.size((size * 0.42f).dp))
+        Icon(painterResource(icon), contentDescription = label, tint = if (accent) colors.accentContrast else Color.White, modifier = Modifier.size((size * 0.42f).dp))
     }
 }
 
@@ -484,7 +496,6 @@ private fun OptionRow(label: String, selected: Boolean, onClick: () -> Unit) {
             .height(44.dp)
             .pressable(shape, onClick = onClick)
             .background(if (selected) colors.accentMuted else colors.bgRaised)
-            .border(1.dp, if (selected) colors.accentDim else colors.borderDim, shape)
             .padding(horizontal = MokuSpacing.Sp3),
         verticalAlignment = Alignment.CenterVertically,
     ) {

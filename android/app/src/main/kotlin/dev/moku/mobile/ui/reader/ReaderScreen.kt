@@ -50,6 +50,7 @@ import dev.moku.mobile.library.ReadingSessions
 import dev.moku.mobile.playback.SubtitleLoader
 import dev.moku.mobile.tracking.TrackSync
 import dev.moku.mobile.ui.settings.ActionChip
+import dev.moku.mobile.ui.theme.DarkChrome
 import dev.moku.mobile.ui.theme.MokuSpacing
 import dev.moku.mobile.ui.theme.MokuText
 import dev.moku.mobile.ui.theme.MokuTheme
@@ -235,7 +236,7 @@ fun ReaderScreen(originId: String, mediaId: String, unitId: String, onBack: () -
 }
 
 @Composable
-private fun StatusScreen(nav: ReaderNav, content: @Composable () -> Unit) {
+private fun StatusScreen(nav: ReaderNav, content: @Composable () -> Unit) = DarkChrome {
     ReaderSystemBars(hidden = false)
     Box(Modifier.fillMaxSize().background(Color.Black)) {
         ReaderTopBar(true, nav.title, nav.unitLabel, nav.onBack, Modifier.align(Alignment.TopCenter))
