@@ -60,7 +60,8 @@ private class PageFetcher(
     private val network: NetworkHelper by injectLazy()
 
     override suspend fun fetch(): FetchResult {
-        if (page.imageUrl.startsWith("/")) {
+        // Downloaded pages are bare file paths; a source page keeps its own fetch even when its URL is relative.
+        if (page.open == null && page.imageUrl.startsWith("/")) {
             return SourceResult(ImageSource(File(page.imageUrl).toOkioPath(), FileSystem.SYSTEM), null, DataSource.DISK)
         }
         val key = page.imageUrl
