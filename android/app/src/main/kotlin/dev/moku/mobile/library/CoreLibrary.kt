@@ -232,10 +232,46 @@ class CoreLibrary(context: Context, private val strict: Boolean = false) : Libra
         getProgressForMedia(originId, mediaId).filter { !it.completed }.maxByOrNull { it.updatedAt }
 
     override suspend fun getProgressSince(since: Long): List<ReadingProgressEntity> = read(emptyList()) {
-        libraryItems().flatMap { item ->
-            val origin = originOf(item) ?: return@flatMap emptyList()
-            toProgress(origin, item.str("externalId"), item.str("id"), item["readingProgress"]!!.jsonArray.map { it.jsonObject })
-        }.filter { it.updatedAt >= since }
+        val started = libraryItems().mapNotNull { item ->
+            val origin = originOf(item) ?: return@mapNotNull null
+            val rows = item["readingProgress"]!!.jsonArray.map { it.jsonObject }.takeIf { it.isNotEmpty() } ?: return@mapNotNull null
+            Title(item.str("id"), origin, item.str("externalId")) to rows
+        }
+        prefetchChapters(started.map { it.first })
+        started.flatMap { (t, rows) -> toProgress(t.originId, t.mediaId, t.coreId, rows) }.filter { it.updatedAt >= since }
+    }
+
+    private data class Title(val coreId: String, val originId: String, val mediaId: String) {
+        val key get() = "$coreId\u001f$originId\u001f$mediaId"
+    }
+
+    // Many titles' chapter lists in one request each batch; one request per title made the first library load slow.
+    private suspend fun prefetchChapters(titles: List<Title>) {
+        for (batch in titles.filter { !chapterIds.containsKey(it.key) }.chunked(40)) {
+            val data = try {
+                perSource { per ->
+                    val vars = buildJsonObject {
+                        batch.forEachIndexed { i, t ->
+                            put("m$i", t.coreId)
+                            val extension = if (per) parseOrigin(t.originId)?.let { (type, pkg) -> runCatching { CoreExtensions.id(app, pkg, type) }.getOrNull() } else null
+                            extension?.let { put("e$i", it); put("x$i", t.mediaId) }
+                        }
+                    }
+                    val params = batch.indices.joinToString(", ") { i -> if (per) "\$m$i: ID!, \$e$i: ID, \$x$i: String" else "\$m$i: ID!" }
+                    val fields = batch.indices.joinToString(" ") { i ->
+                        if (per) "c$i: chapters(mediaId: \$m$i, extensionId: \$e$i, externalId: \$x$i) { id externalId }" else "c$i: chapters(mediaId: \$m$i) { id externalId }"
+                    }
+                    q("query Chapters($params) { $fields }", vars)
+                }
+            } catch (e: CancellationException) {
+                throw e
+            } catch (e: Exception) {
+                // Each title then asks on its own, so one bad title doesn't hide the others' progress.
+                Log.w(TAG, "batched chapter lists failed", e)
+                continue
+            }
+            batch.forEachIndexed { i, t -> (data["c$i"] as? JsonArray)?.let { chapterIds[t.key] = it.chapterMap() } }
+        }
     }
 
 
@@ -312,7 +348,7 @@ class CoreLibrary(context: Context, private val strict: Boolean = false) : Libra
                 q("query Chapters(\$m: ID!) { chapters(mediaId: \$m) { id externalId } }", buildJsonObject { put("m", coreId) })
             }
         }
-        return list.chapterMap().also { chapterIds[key] = it }
+        return (list["chapters"] as? JsonArray).orEmpty().chapterMap().also { chapterIds[key] = it }
     }
 
     // A chapter the source added since the core last looked needs the core to fetch the list again.
@@ -325,8 +361,8 @@ class CoreLibrary(context: Context, private val strict: Boolean = false) : Libra
         return chapters(coreId, originId, mediaId)[unitId]
     }
 
-    private fun JsonObject.chapterMap(): Map<String, String> =
-        (this["chapters"] as? JsonArray).orEmpty().map { it.jsonObject }.associate { it.str("externalId") to it.str("id") }
+    private fun List<kotlinx.serialization.json.JsonElement>.chapterMap(): Map<String, String> =
+        map { it.jsonObject }.associate { it.str("externalId") to it.str("id") }
 
     private suspend fun libraryItems(): List<JsonObject> {
         recent?.takeIf { System.currentTimeMillis() - it.at < MEMO_MS }?.let { return it.items }
