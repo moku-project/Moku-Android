@@ -67,6 +67,7 @@ class ExtensionInstaller(private val context: Context) {
             file.setWritable(true, false)
             file.delete()
         }
+        ExtensionLoader.forget(file)
     }
 
     fun installedPackageNames(): List<String> =

@@ -11,6 +11,7 @@ import eu.kanade.tachiyomi.source.Source
 import eu.kanade.tachiyomi.source.SourceFactory
 import java.io.File
 import java.security.MessageDigest
+import java.util.concurrent.ConcurrentHashMap
 
 private const val MANGA_EXTENSION_FEATURE = "tachiyomi.extension"
 private const val METADATA_MANGA_SOURCE_CLASS = "tachiyomi.extension.class"
@@ -49,6 +50,27 @@ internal fun extensionPackage(extensionId: String): String = extensionId.substri
 /** Loads extension APKs from app-private storage with a DexClassLoader; they're never installed through Android. */
 object ExtensionLoader {
 
+    private class Loaded(val modified: Long, val size: Long, val extension: Any)
+
+    // Loading builds a class loader and every source, so each file's extension is kept until the file changes.
+    private val loaded = ConcurrentHashMap<String, Loaded>()
+    private val locks = ConcurrentHashMap<String, Any>()
+
+    @Suppress("UNCHECKED_CAST")
+    private fun <T : Any> cached(kind: String, apkFile: File, load: () -> T): T {
+        val key = kind + apkFile.absolutePath
+        return synchronized(locks.getOrPut(key) { Any() }) {
+            val hit = loaded[key]
+            if (hit != null && hit.modified == apkFile.lastModified() && hit.size == apkFile.length()) return hit.extension as T
+            load().also { loaded[key] = Loaded(apkFile.lastModified(), apkFile.length(), it) }
+        }
+    }
+
+    /** Drops the loaded copy of [apkFile], so the next load reads it again, such as after its settings change. */
+    fun forget(apkFile: File) {
+        loaded.keys.removeAll { it.endsWith(apkFile.absolutePath) }
+    }
+
     /** What [ExtensionInstaller] checks before a file replaces an installed extension: its package and signer. */
     internal fun inspect(context: Context, apkFile: File): Pair<String, String>? {
         @Suppress("DEPRECATION")
@@ -57,7 +79,11 @@ object ExtensionLoader {
         return info.packageName to signingFingerprint(info)
     }
 
-    fun loadManga(context: Context, apkFile: File): LoadedMangaExtension {
+    fun loadManga(context: Context, apkFile: File): LoadedMangaExtension = cached("manga:", apkFile) { readManga(context, apkFile) }
+
+    fun loadAnime(context: Context, apkFile: File): LoadedAnimeExtension = cached("anime:", apkFile) { readAnime(context, apkFile) }
+
+    private fun readManga(context: Context, apkFile: File): LoadedMangaExtension {
         val pkgManager = context.packageManager
         val flags = PackageManager.GET_META_DATA or PackageManager.GET_CONFIGURATIONS or
             (if (Build.VERSION.SDK_INT >= 28) PackageManager.GET_SIGNING_CERTIFICATES else PackageManager.GET_SIGNATURES)
@@ -110,7 +136,7 @@ object ExtensionLoader {
         )
     }
 
-    fun loadAnime(context: Context, apkFile: File): LoadedAnimeExtension {
+    private fun readAnime(context: Context, apkFile: File): LoadedAnimeExtension {
         val pkgManager = context.packageManager
         val flags = PackageManager.GET_META_DATA or PackageManager.GET_CONFIGURATIONS or
             (if (Build.VERSION.SDK_INT >= 28) PackageManager.GET_SIGNING_CERTIFICATES else PackageManager.GET_SIGNATURES)

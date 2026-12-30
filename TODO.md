@@ -65,7 +65,7 @@ What Moku Mobile still lacks compared to Moku on the desktop, plus known gaps. G
       with the release key from secrets, and attach them to a vX.Y.Z release so the in-app updater finds them
 
 ## Performance
-- [ ] Cache loaded extensions in ExtensionLoader instead of reloading per backend
+- [x] Cache loaded extensions in ExtensionLoader instead of reloading per backend
 - [ ] Keep library covers in their own cache so browsing can't evict them
 - [ ] R8/minify for release builds
 - [ ] Baseline profile for startup and scrolling

@@ -83,7 +83,7 @@ class ExtensionHost(private val context: Context) : ExtensionServiceGrpc.Extensi
 
     override fun unloadExtension(request: Sandbox.ExtensionRequest, out: StreamObserver<Sandbox.Empty>) {
         loaded.keys.removeAll { extensionPackage(it) == request.extensionId }
-        copyOf(request.extensionId).apply { setWritable(true, false); delete() }
+        copyOf(request.extensionId).apply { setWritable(true, false); delete(); ExtensionLoader.forget(this) }
         out.reply(Sandbox.Empty.getDefaultInstance())
     }
 

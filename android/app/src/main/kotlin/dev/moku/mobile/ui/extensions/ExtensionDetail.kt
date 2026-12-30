@@ -208,8 +208,11 @@ fun ExtensionDetailPage(
                 source = open.source,
                 website = open.baseUrl,
                 onBack = { settingsFor = null },
-                // Discover keeps its own copy of the source loaded, which may have read the old values.
-                onChanged = { SearchBackends.invalidate(ref.packageName) },
+                // Loaded sources may have read the old values; the next use loads the extension again.
+                onChanged = {
+                    ExtensionLoader.forget(ExtensionInstaller(context).installedFile(ref.packageName))
+                    SearchBackends.invalidate(ref.packageName)
+                },
             )
             return@PushSwitcher
         }
