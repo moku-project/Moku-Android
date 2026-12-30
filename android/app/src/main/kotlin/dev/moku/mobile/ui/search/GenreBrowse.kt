@@ -1,7 +1,6 @@
 package dev.moku.mobile.ui.search
 
 import android.content.Context
-import android.util.Log
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.PaddingValues
@@ -29,9 +28,9 @@ import dev.moku.mobile.ui.components.ChipRow
 import dev.moku.mobile.ui.components.MokuChip
 import dev.moku.mobile.ui.components.MokuSectionLabel
 import dev.moku.mobile.ui.components.SkeletonRows
+import dev.moku.mobile.ui.components.attempt
 import dev.moku.mobile.ui.settings.ActionChip
 import dev.moku.mobile.ui.theme.MokuSpacing
-import kotlinx.coroutines.CancellationException
 import kotlinx.serialization.json.add
 import kotlinx.serialization.json.buildJsonObject
 import kotlinx.serialization.json.jsonArray
@@ -65,10 +64,10 @@ internal fun GenreBrowse(
 
     LaunchedEffect(type, refresh) {
         tags = null
-        tags = runCatchingQuery { titleTags(context, type, "", 500) }
+        tags = attempt("Discover") { titleTags(context, type, "", 500) }
     }
     LaunchedEffect(type, query) {
-        found = if (query.isEmpty()) null else runCatchingQuery { titleTags(context, type, query, 40) }.getOrNull()
+        found = if (query.isEmpty()) null else attempt("Discover") { titleTags(context, type, query, 40) }.getOrNull()
     }
 
     fun toggleTag(name: String) {
@@ -166,15 +165,6 @@ private fun TagSection(label: String, tags: List<Tag>, chosen: List<String>, emp
 }
 
 private fun statusLabel(value: String) = STATUSES.firstOrNull { it.first == value }?.second ?: value
-
-private suspend fun <T> runCatchingQuery(block: suspend () -> T): Result<T> = try {
-    Result.success(block())
-} catch (e: CancellationException) {
-    throw e
-} catch (t: Throwable) {
-    Log.w("Discover", "genre query failed", t)
-    Result.failure(t)
-}
 
 private suspend fun titleTags(context: Context, type: MediaContentType?, search: String, limit: Int): List<Tag> {
     val data = Libraries.query(

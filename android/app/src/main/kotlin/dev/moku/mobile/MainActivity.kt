@@ -66,6 +66,7 @@ import dev.moku.mobile.ui.components.ServerUnreachableBanner
 import dev.moku.mobile.ui.downloads.DownloadsScreen
 import dev.moku.mobile.ui.extensions.ExtensionsScreen
 import dev.moku.mobile.ui.home.HomeScreen
+import dev.moku.mobile.ui.recent.RecentScreen
 import dev.moku.mobile.ui.library.LibraryScreen
 import dev.moku.mobile.ui.reader.MediaDetailScreen
 import dev.moku.mobile.ui.reader.ReaderScreen
@@ -201,6 +202,7 @@ class MainActivity : ComponentActivity() {
 private fun MokuApp() {
     var destination by remember { mutableStateOf(MokuDestination.Home) }
     var extensionsOpen by remember { mutableStateOf(false) }
+    var recentOpen by remember { mutableStateOf(false) }
     var detailTarget by remember { mutableStateOf<Pair<String, String>?>(null) }
     var readerTarget by remember { mutableStateOf<Triple<String, String, String>?>(null) }
     var reselect by remember { mutableIntStateOf(0) }
@@ -210,6 +212,7 @@ private fun MokuApp() {
 
     BackHandler(enabled = destination != MokuDestination.Home) { destination = MokuDestination.Home; extensionsOpen = false }
     BackHandler(enabled = extensionsOpen) { extensionsOpen = false }
+    BackHandler(enabled = recentOpen && destination == MokuDestination.Home) { recentOpen = false }
 
     Box(modifier = Modifier.fillMaxSize()) {
         Scaffold(
@@ -219,7 +222,13 @@ private fun MokuApp() {
                 MokuBottomNav(
                     current = destination,
                     onSelect = { destination = it; extensionsOpen = false },
-                    onReselect = { if (it == MokuDestination.Settings && extensionsOpen) extensionsOpen = false else reselect++ },
+                    onReselect = {
+                        when {
+                            it == MokuDestination.Settings && extensionsOpen -> extensionsOpen = false
+                            it == MokuDestination.Home && recentOpen -> recentOpen = false
+                            else -> reselect++
+                        }
+                    },
                 )
             },
         ) { padding ->
@@ -232,11 +241,18 @@ private fun MokuApp() {
                 ) { tab ->
                     tabs.SaveableStateProvider(tab.name) {
                         when (tab) {
-                            MokuDestination.Home -> HomeScreen(
-                                onSearchClick = { destination = MokuDestination.Search },
-                                onExtensionsClick = openExtensions,
-                                onOpenMedia = onOpenMedia,
-                            )
+                            MokuDestination.Home -> PushSwitcher(recentOpen, depth = { if (it) 1 else 0 }) { open ->
+                                if (open) {
+                                    RecentScreen(onBack = { recentOpen = false }, onOpenMedia = onOpenMedia)
+                                } else {
+                                    HomeScreen(
+                                        onSearchClick = { destination = MokuDestination.Search },
+                                        onExtensionsClick = openExtensions,
+                                        onOpenRecent = { recentOpen = true },
+                                        onOpenMedia = onOpenMedia,
+                                    )
+                                }
+                            }
                             MokuDestination.Search -> SearchScreen(onOpenMedia = onOpenMedia, onOpenExtensions = openExtensions)
                             MokuDestination.Library -> LibraryScreen(onOpenMedia = onOpenMedia, onBrowse = { destination = MokuDestination.Search })
                             MokuDestination.Downloads -> DownloadsScreen(onOpenMedia = onOpenMedia)

@@ -68,6 +68,7 @@ private const val SHOWN_WEEKS = 18
 fun HomeScreen(
     onSearchClick: () -> Unit = {},
     onExtensionsClick: () -> Unit = {},
+    onOpenRecent: () -> Unit = {},
     onOpenMedia: (String, String) -> Unit = { _, _ -> },
 ) {
     val context = LocalContext.current
@@ -84,6 +85,7 @@ fun HomeScreen(
         MokuTopBar(
             title = "Home",
             trailing = {
+                MokuHeaderAction(R.drawable.ph_clock_light, "Recent", onClick = onOpenRecent)
                 MokuHeaderAction(R.drawable.ph_magnifying_glass_light, "Search", onClick = onSearchClick)
                 MokuHeaderAction(R.drawable.ph_puzzle_piece_light, "Extensions", onClick = onExtensionsClick)
             },
