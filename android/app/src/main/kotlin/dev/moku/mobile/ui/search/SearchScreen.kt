@@ -41,13 +41,14 @@ import kotlinx.coroutines.delay
 
 private data class Target(val option: SourceOption, val type: MediaContentType)
 
-/** Where Discover is looking: every source at once, one source on its own. */
+/** Where Discover is looking: every source at once, one source on its own, or stored titles by genre. */
 private sealed interface Mode {
     data object All : Mode
+    data object Genres : Mode
     data class One(val key: String) : Mode
 }
 
-/** Popular titles or search results from every source with duplicates merged, or one source on its own. */
+/** Popular titles or search results from every source with duplicates merged, one source, or titles by genre. */
 @Composable
 fun SearchScreen(
     onOpenMedia: (String, String) -> Unit = { _, _ -> },
@@ -101,6 +102,7 @@ fun SearchScreen(
             value = query,
             onValueChange = { query = it },
             placeholder = when {
+                mode == Mode.Genres -> "Find a genre or tag"
                 one != null -> "Search ${one.option.name}"
                 activeType == ContentTypeFilter.ALL -> "Search everything"
                 else -> "Search ${activeType.label.lowercase()}"
@@ -114,13 +116,15 @@ fun SearchScreen(
             verticalAlignment = Alignment.CenterVertically,
             modifier = Modifier.padding(bottom = MokuSpacing.Sp2),
         ) {
-            item("all") { MokuChip("All sources", selected = one == null) { mode = Mode.All } }
+            item("all") { MokuChip("All sources", selected = mode != Mode.Genres && one == null) { mode = Mode.All } }
+            item("genres") { MokuChip("Genres", selected = mode == Mode.Genres) { mode = Mode.Genres } }
             items(list.orEmpty(), key = { it.option.key }) { t ->
                 MokuChip(t.option.name, selected = one == t) { mode = Mode.One(t.option.key) }
             }
         }
 
         when {
+            mode == Mode.Genres -> GenreBrowse(settled, activeType.mediaType, refresh, onClearQuery = { query = "" }, onOpenMedia, onLoading = { loading = it })
             list == null -> SkeletonPosterGrid(modifier = Modifier.padding(MokuSpacing.Sp4))
             list.isEmpty() -> FeedMessage(
                 if (ServerSession.active) "${ServerSession.current?.name ?: "The server"} has no sources for this yet." else "No sources installed. Add some from Extensions.",

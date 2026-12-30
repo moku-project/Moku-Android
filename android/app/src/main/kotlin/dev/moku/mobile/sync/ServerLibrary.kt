@@ -226,14 +226,6 @@ class ServerLibrary(context: Context) : LibraryStore {
         return items.map { it.jsonObject }.firstOrNull { originOf(it) == originId && it.str("externalId") == mediaId }
     }
 
-    // Titles without an extension (the server's local files) have no source this phone can open them through.
-    private fun originOf(item: JsonObject): String? {
-        val instance = ServerSession.current?.instanceId ?: return null
-        val extensionId = item.strOrNull("extensionId") ?: return null
-        val type = MediaContentType.entries.firstOrNull { it.name == item.str("contentType").uppercase() } ?: return null
-        return ServerOrigin.of(instance, type, extensionId)
-    }
-
     private fun toEntity(item: JsonObject): LibraryMediaEntity? {
         val origin = originOf(item) ?: return null
         return LibraryMediaEntity(
@@ -297,9 +289,17 @@ class ServerLibrary(context: Context) : LibraryStore {
     // One screen load asks for the library several times (the grid, then each folder tab); one fetch answers them all.
     private class Memo(val instanceId: String, val at: Long, val items: List<JsonObject>)
 
-    private companion object {
-        const val MEMO_MS = 3_000L
-        @Volatile var recent: Memo? = null
-        const val TAG = "ServerLibrary"
+    companion object {
+        // Titles without an extension (the server's local files) have no source this phone can open them through.
+        internal fun originOf(item: JsonObject): String? {
+            val instance = ServerSession.current?.instanceId ?: return null
+            val extensionId = item.strOrNull("extensionId") ?: return null
+            val type = MediaContentType.entries.firstOrNull { it.name == item.str("contentType").uppercase() } ?: return null
+            return ServerOrigin.of(instance, type, extensionId)
+        }
+
+        private const val MEMO_MS = 3_000L
+        @Volatile private var recent: Memo? = null
+        private const val TAG = "ServerLibrary"
     }
 }

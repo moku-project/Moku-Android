@@ -372,13 +372,6 @@ class CoreLibrary(context: Context, private val strict: Boolean = false) : Libra
         return keys.distinct()
     }
 
-    // Titles with no source, like the core's local files, have nothing this phone can open them through.
-    private fun originOf(item: JsonObject): String? {
-        val packageName = (item["source"] as? JsonObject)?.strOrNull("packageName") ?: return null
-        val type = MediaContentType.entries.firstOrNull { it.name == item.str("contentType").uppercase() } ?: return null
-        return "local:${type.name.lowercase()}:$packageName"
-    }
-
     private fun parseOrigin(originId: String): Pair<MediaContentType, String>? {
         val parts = originId.split(":", limit = 3)
         if (parts.size != 3 || parts[0] != "local") return null
@@ -435,14 +428,21 @@ class CoreLibrary(context: Context, private val strict: Boolean = false) : Libra
 
     private class Memo(val at: Long, val items: List<JsonObject>)
 
-    private companion object {
-        const val TAG = "CoreLibrary"
-        const val MEMO_MS = 3_000L
-        const val PROGRESS = "chapterId progress completed positionSeconds durationSeconds updatedAt"
-        @Volatile var recent: Memo? = null
-        val mediaIds = ConcurrentHashMap<String, String>()
-        val chapterIds = ConcurrentHashMap<String, Map<String, String>>()
+    companion object {
+        // Titles with no source, like the core's local files, have nothing this phone can open them through.
+        internal fun originOf(item: JsonObject): String? {
+            val packageName = (item["source"] as? JsonObject)?.strOrNull("packageName") ?: return null
+            val type = MediaContentType.entries.firstOrNull { it.name == item.str("contentType").uppercase() } ?: return null
+            return "local:${type.name.lowercase()}:$packageName"
+        }
+
+        private const val TAG = "CoreLibrary"
+        private const val MEMO_MS = 3_000L
+        private const val PROGRESS = "chapterId progress completed positionSeconds durationSeconds updatedAt"
+        @Volatile private var recent: Memo? = null
+        private val mediaIds = ConcurrentHashMap<String, String>()
+        private val chapterIds = ConcurrentHashMap<String, Map<String, String>>()
         // Whether the core takes per-source arguments; null until the first query finds out.
-        @Volatile var sourcesKnown: Boolean? = null
+        @Volatile private var sourcesKnown: Boolean? = null
     }
 }

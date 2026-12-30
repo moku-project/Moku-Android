@@ -5,9 +5,13 @@ import dev.moku.mobile.backend.BackendMedia
 import dev.moku.mobile.backend.MediaContentType
 import dev.moku.mobile.core.Core
 import dev.moku.mobile.remote.ServerSession
+import dev.moku.mobile.remote.str
+import dev.moku.mobile.remote.strOrNull
 import dev.moku.mobile.sync.ServerLibrary
 import dev.moku.mobile.sync.ServerOrigin
+import kotlinx.serialization.json.JsonArray
 import kotlinx.serialization.json.JsonObject
+import kotlinx.serialization.json.jsonPrimitive
 
 /**
  * The phone's library or the signed-in server's; never merged. Writes that need the server report their own
@@ -71,4 +75,24 @@ object Libraries {
     /** A server title's downloads and progress outlive server mode, so per-title work goes by origin, not [active]. */
     fun forOrigin(context: Context, originId: String): LibraryStore =
         if (ServerOrigin.isServer(originId)) ServerLibrary(context) else CoreLibrary(context)
+
+    /** The fields [media] reads, for a query that asks for titles. */
+    const val MEDIA_FIELDS = "extensionId externalId contentType title thumbnailUrl status genres inLibrary source { packageName }"
+
+    /** A title in a [query] answer as the phone opens it; null for one with no source here, like the server's local files. */
+    fun media(item: JsonObject): BackendMedia? {
+        val server = ServerSession.active
+        val origin = (if (server) ServerLibrary.originOf(item) else CoreLibrary.originOf(item)) ?: return null
+        val thumbnail = item.strOrNull("thumbnailUrl")
+        return BackendMedia(
+            id = item.str("externalId"),
+            originId = origin,
+            contentType = MediaContentType.valueOf(item.str("contentType").uppercase()),
+            title = item.str("title"),
+            thumbnailUrl = if (server) ServerSession.absolute(thumbnail) else Core.absolute(thumbnail),
+            status = item.strOrNull("status"),
+            genres = (item["genres"] as? JsonArray).orEmpty().map { it.jsonPrimitive.content },
+            inLibrary = item.strOrNull("inLibrary") == "true",
+        )
+    }
 }
