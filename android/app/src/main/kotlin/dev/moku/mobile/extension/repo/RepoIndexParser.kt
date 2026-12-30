@@ -13,6 +13,12 @@ data class RepoExtension(
     val lang: String,
 )
 
+// 1 safe, 2 mixed, 3 NSFW; mixed sources like MangaDex aren't adult.
+const val CONTENT_NSFW = 3L
+
+/** One language when every source shares it, otherwise all. */
+fun sourceLang(langs: Collection<String>): String = langs.toSet().singleOrNull() ?: "all"
+
 object RepoIndexParser {
 
     fun parse(bytes: ByteArray): List<RepoExtension> {
@@ -75,7 +81,8 @@ object RepoIndexParser {
                 5 -> versionCode = reader.readVarint()
                 6 -> versionName = String(reader.readLengthDelimited())
                 7 -> contentWarning = reader.readVarint()
-                8 -> langs += parseSourceLang(reader.readLengthDelimited())
+                // Mihon indexes put sources in 8; Aniyomi uses 8 for a flag and 9 for sources.
+                8, 9 -> if (wireType == 2) langs += parseSourceLang(reader.readLengthDelimited()) else reader.skip(wireType)
                 else -> reader.skip(wireType)
             }
         }
@@ -88,8 +95,8 @@ object RepoIndexParser {
             iconUrl = iconUrl,
             versionName = versionName,
             versionCode = versionCode,
-            isNsfw = contentWarning > 0,
-            lang = if (langs.size == 1) langs.first() else "all",
+            isNsfw = contentWarning == CONTENT_NSFW,
+            lang = sourceLang(langs),
         )
     }
 
