@@ -3,9 +3,11 @@ package dev.moku.mobile.library
 import android.content.Context
 import dev.moku.mobile.backend.BackendMedia
 import dev.moku.mobile.backend.MediaContentType
+import dev.moku.mobile.core.Core
 import dev.moku.mobile.remote.ServerSession
 import dev.moku.mobile.sync.ServerLibrary
 import dev.moku.mobile.sync.ServerOrigin
+import kotlinx.serialization.json.JsonObject
 
 /**
  * The phone's library or the signed-in server's; never merged. Writes that need the server report their own
@@ -61,6 +63,10 @@ object Libraries {
     /** The library the app is showing: the server's in server mode, otherwise the phone's, kept in its own Tsunagu. */
     fun active(context: Context): LibraryStore =
         if (ServerSession.active) ServerLibrary(context) else CoreLibrary(context)
+
+    /** Asks the active library's Tsunagu directly: the signed-in server in server mode, otherwise the phone's own. */
+    suspend fun query(context: Context, query: String, variables: JsonObject? = null): JsonObject =
+        if (ServerSession.active) ServerSession.client.query(query, variables) else Core.query(context, query, variables)
 
     /** A server title's downloads and progress outlive server mode, so per-title work goes by origin, not [active]. */
     fun forOrigin(context: Context, originId: String): LibraryStore =

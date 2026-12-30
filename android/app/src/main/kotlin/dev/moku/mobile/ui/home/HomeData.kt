@@ -2,9 +2,7 @@ package dev.moku.mobile.ui.home
 
 import android.content.Context
 import android.util.Log
-import dev.moku.mobile.core.Core
 import dev.moku.mobile.library.LibraryMediaEntity
-import dev.moku.mobile.remote.ServerSession
 import dev.moku.mobile.remote.str
 import kotlinx.serialization.json.buildJsonObject
 import kotlinx.serialization.json.jsonArray
@@ -78,17 +76,17 @@ object HomeDataLoader {
                 heatmap = heatmap(allProgress.groupingBy { DAY_FORMAT.format(it.updatedAt) }.eachCount()),
                 upNext = upNext,
             )
-            // The phone's Tsunagu tracks real reading time and syncs it; progress records alone can't.
-            if (ServerSession.active) local else runCatching { withCoreStats(context, local) }.getOrDefault(local)
+            // Tsunagu tracks real reading time and syncs it; progress records alone can't.
+            runCatching { withStats(context, local) }.getOrDefault(local)
         } catch (t: Throwable) {
             Log.d("HomeDataLoader", "load failed: ${t.javaClass.simpleName}: ${t.message}", t)
             HomeState(loading = false, error = "Check your connection and try again.")
         }
     }
 
-    private suspend fun withCoreStats(context: Context, base: HomeState): HomeState {
+    private suspend fun withStats(context: Context, base: HomeState): HomeState {
         val zone = TimeZone.getDefault().id
-        val stats = Core.query(
+        val stats = Libraries.query(
             context,
             "query Stats(\$tz: String) { readingStats(timeZone: \$tz) { totalChaptersRead totalTitlesRead totalMinutesRead chaptersThisWeek currentStreakDays days { date chapters } } }",
             buildJsonObject { put("tz", zone) },
