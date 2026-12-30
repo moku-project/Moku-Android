@@ -34,7 +34,7 @@ object SearchBackends {
             .flatMap { ext ->
                 listOf(SourceOption("local:${ext.packageName}", ext.name, onServer = false, extensionId = ext.packageName)) +
                     languages.filter { extensionPackage(it.extensionId) == ext.packageName }
-                        .map { SourceOption("local:${it.extensionId}", it.name, onServer = false, extensionId = it.extensionId) }
+                        .map { SourceOption("local:${it.extensionId}", "${it.name} · ${it.lang.uppercase()}", onServer = false, extensionId = it.extensionId) }
             }
     }
 
