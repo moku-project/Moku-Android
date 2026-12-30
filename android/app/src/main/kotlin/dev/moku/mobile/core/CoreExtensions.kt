@@ -36,6 +36,7 @@ object CoreExtensions {
     private val network: NetworkHelper by injectLazy()
     private val lock = Mutex()
     @Volatile private var ids: Map<String, String>? = null
+    @Volatile private var browsable: List<CoreSource>? = null
 
     /** The core's ID for [extensionId], uploading the phone's copy first when the core lacks it or it changed. */
     suspend fun id(context: Context, extensionId: String, type: MediaContentType): String = lock.withLock {
@@ -46,21 +47,45 @@ object CoreExtensions {
         if (prefs.getString(packageName, null) == stamp) lookup(context, extensionId)?.let { return it }
         upload(context, file)
         prefs.edit { putString(packageName, stamp) }
-        ids = null
+        invalidate()
         lookup(context, extensionId) ?: throw IOException("The core didn't take $extensionId")
     }
 
-    /** Each language the core knows of [packageName], the extension's own source first. */
-    suspend fun sources(context: Context, packageName: String): List<CoreSource> =
+    /** Each language the core knows of [packageName], its own source first, handing it the phone's copy again if it knows fewer than [languages]. */
+    suspend fun sources(context: Context, packageName: String, type: MediaContentType, languages: Int): List<CoreSource> {
+        id(context, packageName, type)
+        sourcesOf(context, packageName).takeIf { it.size >= languages }?.let { return it }
+        // A core given the extension before the phone listed its languages only knows the first.
+        lock.withLock { upload(context, fileOf(context, packageName, type) ?: throw ExtensionMissingException(packageName)) }
+        invalidate()
+        return sourcesOf(context, packageName)
+    }
+
+    /** Shows or hides a further language in Discover; its titles keep working either way. */
+    suspend fun setEnabled(context: Context, extensionId: String, enabled: Boolean) {
+        Core.query(
+            context,
+            "mutation Enable(\$p: String!, \$on: Boolean!) { setExtensionEnabled(packageName: \$p, enabled: \$on) { id } }",
+            buildJsonObject { put("p", extensionId); put("on", enabled) },
+        )
+        browsable = null
+    }
+
+    /** The further languages switched on for Discover. */
+    suspend fun shownLanguages(context: Context): List<CoreSource> =
+        (browsable ?: installed(context)).filter { it.extensionId != extensionPackage(it.extensionId) }
+
+    private suspend fun sourcesOf(context: Context, packageName: String): List<CoreSource> =
         Core.query(context, "query Sources(\$p: String!) { extensionSources(packageName: \$p) { $SOURCE } }", buildJsonObject { put("p", packageName) })
             .sourceList("extensionSources")
 
     private suspend fun lookup(context: Context, extensionId: String): String? {
-        (ids ?: installed(context))[extensionId]?.let { return it }
+        if (ids == null) installed(context)
+        ids?.get(extensionId)?.let { return it }
         val packageName = extensionPackage(extensionId)
         if (extensionId == packageName) return null
         // installedExtensions leaves out switched-off languages, whose titles still read through them.
-        val found = sources(context, packageName).associate { it.extensionId to it.id }
+        val found = sourcesOf(context, packageName).associate { it.extensionId to it.id }
         ids = ids.orEmpty() + found
         return found[extensionId]
     }
@@ -68,6 +93,7 @@ object CoreExtensions {
     /** Forgets what the core has, after the phone installs, updates or removes an extension. */
     fun invalidate() {
         ids = null
+        browsable = null
     }
 
     private fun fileOf(context: Context, packageName: String, type: MediaContentType): File? = when (type) {
@@ -75,10 +101,11 @@ object CoreExtensions {
         else -> ExtensionInstaller(context).takeIf { it.isInstalled(packageName) }?.installedFile(packageName)
     }
 
-    private suspend fun installed(context: Context): Map<String, String> =
-        Core.query(context, "query CoreExtensions { installedExtensions { $SOURCE } }").sourceList("installedExtensions")
-            .associate { it.extensionId to it.id }
-            .also { ids = it }
+    private suspend fun installed(context: Context): List<CoreSource> =
+        Core.query(context, "query CoreExtensions { installedExtensions { $SOURCE } }").sourceList("installedExtensions").also { list ->
+            browsable = list
+            ids = ids.orEmpty() + list.associate { it.extensionId to it.id }
+        }
 
     private fun JsonObject.sourceList(field: String) = this[field]!!.jsonArray.map { it.jsonObject }.map {
         CoreSource(it.str("id"), it.str("packageName"), it.str("displayName"), it.str("lang"), it.str("enabled") == "true")

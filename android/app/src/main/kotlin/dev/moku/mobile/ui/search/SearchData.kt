@@ -4,6 +4,7 @@ import android.content.Context
 import dev.moku.mobile.backend.ContentBackend
 import dev.moku.mobile.backend.LocalBackendFactory
 import dev.moku.mobile.backend.MediaContentType
+import dev.moku.mobile.core.CoreExtensions
 import dev.moku.mobile.extension.extensionPackage
 import dev.moku.mobile.repository.LocalRepositoryManager
 import dev.moku.mobile.remote.RemoteTsunaguBackend
@@ -27,9 +28,15 @@ object SearchBackends {
             return@withContext sources.filter { it.contentType == type }
                 .map { SourceOption("server:${server.instanceId}:${it.id}", it.name, onServer = true) }
         }
+        // Discover still works on the extensions' own languages when the core can't say which others are on.
+        val languages = runCatching { CoreExtensions.shownLanguages(context) }.getOrDefault(emptyList())
         LocalRepositoryManager(context).getInstalledExtensions()
             .filter { it.contentType == type && it.enabled }
-            .map { SourceOption("local:${it.packageName}", it.name, onServer = false, extensionId = it.packageName) }
+            .flatMap { ext ->
+                listOf(SourceOption("local:${ext.packageName}", ext.name, onServer = false, extensionId = ext.packageName)) +
+                    languages.filter { extensionPackage(it.extensionId) == ext.packageName }
+                        .map { SourceOption("local:${it.extensionId}", it.name, onServer = false, extensionId = it.extensionId) }
+            }
     }
 
     /** Forgets loaded backends for every language of [packageName], or all, after an extension is installed, updated or removed. */
