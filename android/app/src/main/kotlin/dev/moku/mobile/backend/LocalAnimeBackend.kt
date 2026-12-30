@@ -145,6 +145,8 @@ class LocalAnimeBackend(
             target is AnimeFilter.Text && backendFilter is BackendFilter.Text -> target.state = backendFilter.state
             target is AnimeFilter.CheckBox && backendFilter is BackendFilter.CheckBox -> target.state = backendFilter.state
             target is AnimeFilter.TriState && backendFilter is BackendFilter.TriState -> target.state = backendFilter.state
+            target is AnimeFilter.Sort && backendFilter is BackendFilter.Sort ->
+                target.state = backendFilter.index?.let { AnimeFilter.Sort.Selection(it, backendFilter.ascending == true) }
             target is AnimeFilter.Group<*> && backendFilter is BackendFilter.Group -> {
                 backendFilter.children.forEachIndexed { i, child ->
                     applyState(target.state.filterIsInstance<AnimeFilter<*>>().getOrNull(i), child)

@@ -144,6 +144,8 @@ class LocalMangaBackend(
             target is Filter.Text && backendFilter is BackendFilter.Text -> target.state = backendFilter.state
             target is Filter.CheckBox && backendFilter is BackendFilter.CheckBox -> target.state = backendFilter.state
             target is Filter.TriState && backendFilter is BackendFilter.TriState -> target.state = backendFilter.state
+            target is Filter.Sort && backendFilter is BackendFilter.Sort ->
+                target.state = backendFilter.index?.let { Filter.Sort.Selection(it, backendFilter.ascending == true) }
             target is Filter.Group<*> && backendFilter is BackendFilter.Group -> {
                 backendFilter.children.forEachIndexed { i, child ->
                     applyState(target.state.filterIsInstance<Filter<*>>().getOrNull(i), child)
