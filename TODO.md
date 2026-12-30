@@ -14,10 +14,10 @@ What Moku Mobile still lacks compared to Moku on the desktop, plus known gaps. G
 - [ ] Updates: check library titles for new chapters/episodes, with notifications
 
 ## Discover
-- [ ] Browse a single source (popular, latest, the source's filters) next to the merged page
-- [ ] Load more pages while scrolling; popular and search only fetch page 1 today
-- [ ] Browse by tag or genre
-- [ ] Choose languages; multi-language extensions follow the phone's language today
+- [x] Browse a single source (popular, latest, the source's filters) next to the merged page
+- [x] Load more pages while scrolling; popular and search only fetch page 1 today
+- [x] Browse by tag or genre
+- [x] Choose languages; multi-language extensions follow the phone's language today
 
 ## Series page
 - [ ] Cover picker and metadata matching
@@ -32,7 +32,7 @@ What Moku Mobile still lacks compared to Moku on the desktop, plus known gaps. G
 - [ ] Filter by tag and genre
 
 ## Extensions
-- [ ] Source settings (each source's preference screens)
+- [x] Source settings (each source's preference screens)
 
 ## Downloads
 - [ ] Download history, storage warnings, moving the download folder
