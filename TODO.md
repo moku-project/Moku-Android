@@ -3,11 +3,11 @@
 What Moku Mobile still lacks compared to Moku on the desktop, plus known gaps. Grouped by where it shows up in the app.
 
 ## Sync
-- [ ] Move to a Tsunagu release with Moku Sync
-- [ ] Sync screen: name the device first, pair from the nearby list or by code, show the merge preview, scan the QR code Moku desktop shows, install missing extensions
-- [ ] Hold a Wi-Fi multicast lock while open (or browse with NSD through `SetSyncDiscovery`) and call `SyncWake` on resume
-- [ ] Record reading sessions with `recordReadingSession`; read Home stats and the activity heatmap from `readingStats` instead of the phone
-- [ ] Send the page with `updateReadingProgress` so other devices resume on the same page
+- [x] Move to a Tsunagu release with Moku Sync
+- [x] Sync screen: name the device first, pair from the nearby list or by code, show the merge preview, scan the QR code Moku desktop shows, install missing extensions
+- [x] Hold a Wi-Fi multicast lock while open (or browse with NSD through `SetSyncDiscovery`) and call `SyncWake` on resume
+- [x] Record reading sessions with `recordReadingSession`; read Home stats and the activity heatmap from `readingStats` instead of the phone
+- [x] Send the page with `updateReadingProgress` so other devices resume on the same page
 
 ## Recent
 - [ ] History: recently read and watched, from `readingSessions`
