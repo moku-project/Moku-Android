@@ -41,18 +41,18 @@ class LocalAnimeBackend(
     override suspend fun filterOptions(): List<BackendFilter> = source.getFilterList().list.map { it.toBackendFilter() }
 
     override suspend fun mediaDetails(mediaId: String): BackendMedia {
-        val anime = SourceEntries.get<SAnime>(originId, "media", mediaId) ?: SAnime.create().apply { url = mediaId }
+        val anime = SourceEntries.get<SAnime>(originId, "media", mediaId) ?: SAnime.create().apply { url = mediaId; title = "" }
         return anime.mergeDetails(source.getAnimeDetails(anime)).cacheAndConvert()
     }
 
     override suspend fun unitList(mediaId: String): List<BackendUnit> {
-        val anime = SourceEntries.get<SAnime>(originId, "media", mediaId) ?: SAnime.create().apply { url = mediaId }
+        val anime = SourceEntries.get<SAnime>(originId, "media", mediaId) ?: SAnime.create().apply { url = mediaId; title = "" }
         return source.getEpisodeList(anime).map { it.cacheAndConvert(mediaId) }
     }
 
     @Suppress("DEPRECATION")
     override suspend fun unitContent(mediaId: String, unitId: String): BackendUnitContent {
-        val episode = SourceEntries.get<SEpisode>(originId, "unit", unitId) ?: SEpisode.create().apply { url = unitId }
+        val episode = SourceEntries.get<SEpisode>(originId, "unit", unitId) ?: SEpisode.create().apply { url = unitId; name = "" }
         val http = source as? AnimeHttpSource
         val videos = if (http != null) {
             AnimeVideoLoader.loadVideos(http, episode)

@@ -40,19 +40,19 @@ class LocalMangaBackend(
     override suspend fun filterOptions(): List<BackendFilter> = source.getFilterList().list.map { it.toBackendFilter() }
 
     override suspend fun mediaDetails(mediaId: String): BackendMedia {
-        val manga = SourceEntries.get<SManga>(originId, "media", mediaId) ?: SManga.create().apply { url = mediaId }
+        val manga = SourceEntries.get<SManga>(originId, "media", mediaId) ?: SManga.create().apply { url = mediaId; title = "" }
         val update = source.getMangaUpdate(manga, emptyList(), fetchDetails = true, fetchChapters = false)
         return (if (update.manga === manga) manga else manga.mergeDetails(update.manga)).cacheAndConvert()
     }
 
     override suspend fun unitList(mediaId: String): List<BackendUnit> {
-        val manga = SourceEntries.get<SManga>(originId, "media", mediaId) ?: SManga.create().apply { url = mediaId }
+        val manga = SourceEntries.get<SManga>(originId, "media", mediaId) ?: SManga.create().apply { url = mediaId; title = "" }
         val update = source.getMangaUpdate(manga, emptyList(), fetchDetails = false, fetchChapters = true)
         return update.chapters.map { it.cacheAndConvert(mediaId) }
     }
 
     override suspend fun unitContent(mediaId: String, unitId: String): BackendUnitContent {
-        val chapter = SourceEntries.get<SChapter>(originId, "unit", unitId) ?: SChapter.create().apply { url = unitId }
+        val chapter = SourceEntries.get<SChapter>(originId, "unit", unitId) ?: SChapter.create().apply { url = unitId; name = "" }
         val pages = source.getPageList(chapter)
         return BackendUnitContent.Pages(pages.mapIndexed { index, page -> page.toBackendPageImage(index) })
     }

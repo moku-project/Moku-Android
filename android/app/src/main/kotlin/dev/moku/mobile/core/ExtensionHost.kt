@@ -160,18 +160,18 @@ class ExtensionHost(private val context: Context) : ExtensionServiceGrpc.Extensi
         val key = entryKey(request.extensionId, request.sourceEntryId)
         when (val source = sourceOf(request.extensionId)) {
             is Source -> runBlocking {
-                val stub = mangas[key] ?: SManga.create().apply { url = request.sourceEntryId }
-                val manga = source.getMangaUpdate(stub, emptyList(), fetchDetails = true, fetchChapters = false).manga
-                manga.url = request.sourceEntryId
-                mangas[key] = manga
-                manga.toDetails()
+                val stub = mangas[key] ?: SManga.create().apply { url = request.sourceEntryId; title = "" }
+                stub.mergeDetailsFrom(source.getMangaUpdate(stub, emptyList(), fetchDetails = true, fetchChapters = false).manga)
+                stub.url = request.sourceEntryId
+                mangas[key] = stub
+                stub.toDetails()
             }
             is AnimeSource -> runBlocking {
-                val stub = animes[key] ?: SAnime.create().apply { url = request.sourceEntryId }
-                val anime = source.getAnimeDetails(stub)
-                anime.url = request.sourceEntryId
-                animes[key] = anime
-                anime.toDetails()
+                val stub = animes[key] ?: SAnime.create().apply { url = request.sourceEntryId; title = "" }
+                stub.mergeDetailsFrom(source.getAnimeDetails(stub))
+                stub.url = request.sourceEntryId
+                animes[key] = stub
+                stub.toDetails()
             }
             is LoadedNovelExtension -> {
                 val novel = runBlocking { source.parseNovel(request.sourceEntryId) }
@@ -205,7 +205,7 @@ class ExtensionHost(private val context: Context) : ExtensionServiceGrpc.Extensi
         }
         val source = sourceOf(request.extensionId) as? Source ?: throw unimplemented()
         val key = entryKey(request.extensionId, request.sourceEntryId)
-        val stub = mangas[key] ?: SManga.create().apply { url = request.sourceEntryId }
+        val stub = mangas[key] ?: SManga.create().apply { url = request.sourceEntryId; title = "" }
         val list = runBlocking { source.getMangaUpdate(stub, emptyList(), fetchDetails = false, fetchChapters = true).chapters }
         val builder = Sandbox.ChapterList.newBuilder()
         for (chapter in list) {
@@ -241,7 +241,7 @@ class ExtensionHost(private val context: Context) : ExtensionServiceGrpc.Extensi
     override fun getEpisodes(request: Sandbox.EntryRequest, out: StreamObserver<Sandbox.EpisodeList>) = call(out) {
         val source = sourceOf(request.extensionId) as? AnimeSource ?: throw unimplemented()
         val key = entryKey(request.extensionId, request.sourceEntryId)
-        val stub = animes[key] ?: SAnime.create().apply { url = request.sourceEntryId }
+        val stub = animes[key] ?: SAnime.create().apply { url = request.sourceEntryId; title = "" }
         val list = runBlocking { source.getEpisodeList(stub) }
         val builder = Sandbox.EpisodeList.newBuilder()
         for (episode in list) {
@@ -260,7 +260,7 @@ class ExtensionHost(private val context: Context) : ExtensionServiceGrpc.Extensi
     override fun getSeasons(request: Sandbox.EntryRequest, out: StreamObserver<Sandbox.SeasonList>) = call(out) {
         val source = sourceOf(request.extensionId) as? AnimeSource ?: throw unimplemented()
         // Only asked of a title whose details had seasons; the cached model saying so may be gone.
-        val stub = (animes[entryKey(request.extensionId, request.sourceEntryId)] ?: SAnime.create().apply { url = request.sourceEntryId })
+        val stub = (animes[entryKey(request.extensionId, request.sourceEntryId)] ?: SAnime.create().apply { url = request.sourceEntryId; title = "" })
             .apply { fetch_type = FetchType.Seasons }
         val builder = Sandbox.SeasonList.newBuilder()
         for (season in runBlocking { source.getSeasonList(stub) }) {
@@ -446,6 +446,35 @@ class ExtensionHost(private val context: Context) : ExtensionServiceGrpc.Extensi
         }
         return builder.build()
     }
+
+    // Sources often leave fields like the title unset on a details fetch; keep what the stub already had.
+    private fun SManga.mergeDetailsFrom(from: SManga) {
+        orNull { from.title }?.takeIf { it.isNotBlank() }?.let { title = it }
+        from.artist?.let { artist = it }
+        from.author?.let { author = it }
+        from.description?.let { description = it }
+        from.genre?.let { genre = it }
+        if (from.status != SManga.UNKNOWN) status = from.status
+        from.thumbnail_url?.let { thumbnail_url = it }
+        orNull { from.memo }?.takeIf { it.isNotEmpty() }?.let { memo = it }
+        initialized = true
+    }
+
+    private fun SAnime.mergeDetailsFrom(from: SAnime) {
+        orNull { from.title }?.takeIf { it.isNotBlank() }?.let { title = it }
+        from.artist?.let { artist = it }
+        from.author?.let { author = it }
+        from.description?.let { description = it }
+        from.genre?.let { genre = it }
+        if (from.status != 0) status = from.status
+        from.thumbnail_url?.let { thumbnail_url = it }
+        fetch_type = from.fetch_type
+        season_number = from.season_number
+        from.memo?.takeIf { it.isNotEmpty() }?.let { memo = it }
+        initialized = true
+    }
+
+    private fun <T> orNull(get: () -> T): T? = try { get() } catch (_: UninitializedPropertyAccessException) { null }
 
     private fun SManga.toDetails(): Sandbox.EntryDetails =
         Sandbox.EntryDetails.newBuilder()
