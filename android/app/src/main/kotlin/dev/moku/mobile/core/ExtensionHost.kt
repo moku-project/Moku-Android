@@ -10,6 +10,7 @@ import dev.moku.mobile.novel.NovelItem
 import dev.moku.mobile.novel.NovelPluginLoader
 import eu.kanade.tachiyomi.animesource.AnimeCatalogueSource
 import eu.kanade.tachiyomi.animesource.AnimeSource
+import eu.kanade.tachiyomi.animesource.model.FetchType
 import eu.kanade.tachiyomi.animesource.model.SAnime
 import eu.kanade.tachiyomi.animesource.model.SEpisode
 import eu.kanade.tachiyomi.animesource.model.Video
@@ -253,6 +254,19 @@ class ExtensionHost(private val context: Context) : ExtensionServiceGrpc.Extensi
         builder.build()
     }
 
+    override fun getSeasons(request: Sandbox.EntryRequest, out: StreamObserver<Sandbox.SeasonList>) = call(out) {
+        val source = sourceOf(request.extensionId) as? AnimeSource ?: throw unimplemented()
+        // Only asked of a title whose details had seasons; the cached model saying so may be gone.
+        val stub = (animes[entryKey(request.extensionId, request.sourceEntryId)] ?: SAnime.create().apply { url = request.sourceEntryId })
+            .apply { fetch_type = FetchType.Seasons }
+        val builder = Sandbox.SeasonList.newBuilder()
+        for (season in runBlocking { source.getSeasonList(stub) }) {
+            animes[entryKey(request.extensionId, season.url)] = season
+            builder.addSeasons(season.toDetails())
+        }
+        builder.build()
+    }
+
     override fun getVideoStream(request: Sandbox.EpisodeRequest, out: StreamObserver<Sandbox.StreamInfo>) = call(out) {
         val source = sourceOf(request.extensionId) as? AnimeHttpSource ?: throw unimplemented()
         val key = entryKey(entryKey(request.extensionId, request.sourceEntryId), request.sourceEpisodeId)
@@ -426,6 +440,7 @@ class ExtensionHost(private val context: Context) : ExtensionServiceGrpc.Extensi
             .addAllAuthors(listOfNotNull(author).filter { it.isNotBlank() })
             .addAllGenres(splitGenres(genre))
             .setStatus(statusName(status))
+            .setHasSeasons(fetch_type == FetchType.Seasons)
             .build()
 
     private fun Hosted.toProto(): Sandbox.Extension =
