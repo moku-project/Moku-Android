@@ -10,8 +10,9 @@ What Moku Mobile still lacks compared to Moku on the desktop, plus known gaps. G
 - [x] Send the page with `updateReadingProgress` so other devices resume on the same page
 
 ## Recent
-- [ ] History: recently read and watched, from `readingSessions`
-- [ ] Updates: check library titles for new chapters/episodes, with notifications
+- [x] History: recently read and watched, from `readingSessions`
+- [x] Updates: check library titles for new chapters/episodes from the Recent page
+- [ ] Update notifications and background checks while the app is closed
 
 ## Discover
 - [x] Browse a single source (popular, latest, the source's filters) next to the merged page
@@ -29,7 +30,7 @@ What Moku Mobile still lacks compared to Moku on the desktop, plus known gaps. G
 - [ ] Anime: skip intro/outro markers, audio track choice, ASS subtitles, preferred video source
 
 ## Library
-- [ ] Filter by tag and genre
+- [x] Filter by tag and genre
 
 ## Extensions
 - [x] Source settings (each source's preference screens)
