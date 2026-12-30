@@ -168,7 +168,7 @@ class ExtensionHost(private val context: Context) : ExtensionServiceGrpc.Extensi
             }
             is AnimeSource -> runBlocking {
                 val stub = animes[key] ?: SAnime.create().apply { url = request.sourceEntryId; title = "" }
-                stub.mergeDetailsFrom(source.getAnimeDetails(stub))
+                stub.mergeDetailsFrom(source.getAnimeEpisodeUpdate(stub, emptyList(), fetchDetails = true, fetchEpisodes = false).anime)
                 stub.url = request.sourceEntryId
                 animes[key] = stub
                 stub.toDetails()
@@ -242,7 +242,7 @@ class ExtensionHost(private val context: Context) : ExtensionServiceGrpc.Extensi
         val source = sourceOf(request.extensionId) as? AnimeSource ?: throw unimplemented()
         val key = entryKey(request.extensionId, request.sourceEntryId)
         val stub = animes[key] ?: SAnime.create().apply { url = request.sourceEntryId; title = "" }
-        val list = runBlocking { source.getEpisodeList(stub) }
+        val list = runBlocking { source.getAnimeEpisodeUpdate(stub, emptyList(), fetchDetails = false, fetchEpisodes = true).episodes }
         val builder = Sandbox.EpisodeList.newBuilder()
         for (episode in list) {
             episodes[entryKey(key, episode.url)] = episode
@@ -263,7 +263,7 @@ class ExtensionHost(private val context: Context) : ExtensionServiceGrpc.Extensi
         val stub = (animes[entryKey(request.extensionId, request.sourceEntryId)] ?: SAnime.create().apply { url = request.sourceEntryId; title = "" })
             .apply { fetch_type = FetchType.Seasons }
         val builder = Sandbox.SeasonList.newBuilder()
-        for (season in runBlocking { source.getSeasonList(stub) }) {
+        for (season in runBlocking { source.getAnimeSeasonUpdate(stub, emptyList(), fetchDetails = false, fetchSeasons = true).seasons }) {
             animes[entryKey(request.extensionId, season.url)] = season
             builder.addSeasons(season.toDetails())
         }

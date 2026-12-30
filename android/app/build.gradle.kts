@@ -113,6 +113,7 @@ dependencies {
     // Runtime classes a Mihon/Tachiyomi-format extension's classloader resolves against
     // (vendored from Mihon's source-api under app/src/.../eu/kanade/tachiyomi/...).
     implementation("uy.kohesive.injekt:injekt-core:1.16.1")
+    implementation("org.nanohttpd:nanohttpd:2.3.1")
     implementation("io.reactivex:rxjava:1.3.8")
     implementation("com.squareup.okhttp3:okhttp:5.4.0")
     implementation("com.squareup.okhttp3:okhttp-brotli:5.4.0")

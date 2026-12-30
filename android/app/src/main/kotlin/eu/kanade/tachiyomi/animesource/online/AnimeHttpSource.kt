@@ -1,19 +1,25 @@
 // Adapted from Aniyomi (https://github.com/aniyomiorg/aniyomi), licensed under Apache License 2.0.
+// See /NOTICE.md and /THIRD_PARTY_LICENSES/Apache-2.0.txt for full attribution.
 
 @file:Suppress("DEPRECATION")
 
 package eu.kanade.tachiyomi.animesource.online
 
+import android.graphics.Bitmap
+import android.graphics.BitmapFactory
 import eu.kanade.tachiyomi.animesource.AnimeCatalogueSource
 import eu.kanade.tachiyomi.animesource.model.AnimeFilterList
 import eu.kanade.tachiyomi.animesource.model.AnimesPage
 import eu.kanade.tachiyomi.animesource.model.Hoster
+import eu.kanade.tachiyomi.animesource.model.HttpServer
 import eu.kanade.tachiyomi.animesource.model.SAnime
 import eu.kanade.tachiyomi.animesource.model.SEpisode
+import eu.kanade.tachiyomi.animesource.model.ThumbnailInfo
 import eu.kanade.tachiyomi.animesource.model.Video
 import eu.kanade.tachiyomi.network.NetworkHelper
 import eu.kanade.tachiyomi.network.asObservableSuccess
 import eu.kanade.tachiyomi.network.awaitSuccess
+import uy.kohesive.injekt.injectLazy
 import okhttp3.Headers
 import okhttp3.HttpUrl.Companion.toHttpUrl
 import okhttp3.OkHttpClient
@@ -21,7 +27,6 @@ import okhttp3.Request
 import okhttp3.Response
 import rx.Observable
 import tachiyomi.core.common.util.lang.awaitSingle
-import uy.kohesive.injekt.injectLazy
 import eu.kanade.tachiyomi.util.sourceUrlWithoutDomain
 import java.security.MessageDigest
 
@@ -31,6 +36,9 @@ abstract class AnimeHttpSource : AnimeCatalogueSource {
     protected val network: NetworkHelper by injectLazy()
 
     abstract val baseUrl: String
+
+    /** @since extensions-lib 17 */
+    open fun getHomeUrl(): String = baseUrl
 
     open val versionId: Int = 1
 
@@ -104,6 +112,8 @@ abstract class AnimeHttpSource : AnimeCatalogueSource {
 
     protected open fun episodeListParse(response: Response): List<SEpisode> = throw UnsupportedOperationException()
 
+    protected open fun episodeVideoParse(response: Response): SEpisode = throw UnsupportedOperationException()
+
     override suspend fun getEpisodeList(anime: SAnime): List<SEpisode> =
         fetchEpisodeList(anime).awaitSingle()
 
@@ -148,11 +158,26 @@ abstract class AnimeHttpSource : AnimeCatalogueSource {
 
     open fun List<Hoster>.sortHosters(): List<Hoster> = this
 
-    open fun List<Video>.sortVideos(): List<Video> = this
+    open fun List<Video>.sortVideos(): List<Video> = sort()
 
-    @Deprecated("Use resolveVideo instead")
-    open suspend fun getVideoUrl(video: Video): String =
-        videoUrlParse(client.newCall(videoUrlRequest(video)).awaitSuccess())
+    @Deprecated("Use .sortVideos() instead", ReplaceWith("sortVideos"))
+    protected open fun List<Video>.sort(): List<Video> = this
+
+    /** @since extensions-lib 17. The app starts the server for videos and tracks on [HttpServer.PLACEHOLDER_URL]. */
+    open fun createHttpServer(): HttpServer? = null
+
+    /** @since extensions-lib 17 */
+    open suspend fun getVideoThumbnails(video: Video): ThumbnailInfo? = null
+
+    /** @since extensions-lib 17 */
+    open suspend fun getImageTile(url: String): Bitmap? =
+        client.newCall(GET(url, headers)).awaitSuccess().body.byteStream().use(BitmapFactory::decodeStream)
+
+    open suspend fun getVideoUrl(video: Video): String = fetchVideoUrl(video).awaitSingle()
+
+    @Deprecated("Use resolveVideo for lazy loading instead", ReplaceWith("resolveVideo"))
+    open fun fetchVideoUrl(video: Video): Observable<String> =
+        client.newCall(videoUrlRequest(video)).asObservableSuccess().map { videoUrlParse(it) }
 
     @Deprecated("Use resolveVideo instead")
     protected open fun videoUrlRequest(video: Video): Request = GET(video.url, headers)

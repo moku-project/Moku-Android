@@ -2,6 +2,7 @@ package dev.moku.mobile.core
 
 import android.util.Log
 import eu.kanade.tachiyomi.animesource.model.Hoster
+import eu.kanade.tachiyomi.animesource.model.HttpServer
 import eu.kanade.tachiyomi.animesource.model.SEpisode
 import eu.kanade.tachiyomi.animesource.model.Video
 import eu.kanade.tachiyomi.animesource.online.AnimeHttpSource
@@ -24,6 +25,7 @@ object AnimeVideoLoader {
     private const val HOSTER_TIMEOUT_MS = 45_000L
     private const val RESOLVE_TIMEOUT_MS = 30_000L
     private const val PARALLEL_RESOLVES = 4
+    private val servers = ConcurrentHashMap<Long, HttpServer>()
 
     suspend fun loadVideos(source: AnimeHttpSource, episode: SEpisode): List<Video> {
         val errors = ConcurrentLinkedQueue<String>()
@@ -89,7 +91,7 @@ object AnimeVideoLoader {
                     resolved.videoUrl == "null" -> resolved.apply { videoUrl = source.getVideoUrl(this); initialized = true }
                     else -> resolved.apply { initialized = true }
                 }
-            }?.takeIf { it.videoUrl.isNotBlank() && it.videoUrl != "null" }
+            }?.takeIf { it.videoUrl.isNotBlank() && it.videoUrl != "null" }?.let { localize(source, it) }
         } catch (e: CancellationException) {
             throw e
         } catch (e: Throwable) {
@@ -97,6 +99,16 @@ object AnimeVideoLoader {
             errors += "${video.videoTitle}: ${e.message ?: e.javaClass.simpleName}"
             null
         }
+
+    // Lib-17 sources serve some streams from their own loopback server, started on first use.
+    private fun localize(source: AnimeHttpSource, video: Video): Video {
+        if (!video.usesHttpServer()) return video
+        val server = servers.compute(source.id) { _, running ->
+            running?.takeIf { it.isRunning() } ?: checkNotNull(source.createHttpServer()) { "source has no http server" }.apply { start() }
+        }!!
+        check(server.isRunning()) { "source's http server didn't start" }
+        return video.copyHttpServer(server.listeningPort)
+    }
 
     /** The backend picks a stream by its label, so repeated labels would hide every copy but the first. */
     private fun uniqueTitles(videos: List<Video>): List<Video> {

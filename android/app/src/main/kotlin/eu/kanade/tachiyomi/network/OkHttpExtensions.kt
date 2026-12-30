@@ -1,5 +1,10 @@
 package eu.kanade.tachiyomi.network
 
+import kotlinx.serialization.serializer
+import kotlinx.serialization.json.okio.decodeFromBufferedSource
+import kotlinx.serialization.json.Json
+import kotlinx.serialization.ExperimentalSerializationApi
+import kotlinx.serialization.DeserializationStrategy
 import kotlinx.coroutines.suspendCancellableCoroutine
 import okhttp3.Call
 import okhttp3.Callback
@@ -125,3 +130,18 @@ fun OkHttpClient.newCachelessCallWithProgress(
 
     return progressClient.newCall(request)
 }
+
+// Extensions inline parseAs, so their code calls decodeFromJsonResponse here.
+@OptIn(ExperimentalSerializationApi::class)
+context(_: Json)
+inline fun <reified T> Response.parseAs(): T = decodeFromJsonResponse(serializer(), this)
+
+@OptIn(ExperimentalSerializationApi::class)
+context(json: Json)
+fun <T> decodeFromJsonResponse(
+    deserializer: DeserializationStrategy<T>,
+    response: Response,
+): T =
+    response.body.source().use {
+        json.decodeFromBufferedSource(deserializer, it)
+    }

@@ -42,12 +42,12 @@ class LocalAnimeBackend(
 
     override suspend fun mediaDetails(mediaId: String): BackendMedia {
         val anime = SourceEntries.get<SAnime>(originId, "media", mediaId) ?: SAnime.create().apply { url = mediaId; title = "" }
-        return anime.mergeDetails(source.getAnimeDetails(anime)).cacheAndConvert()
+        return anime.mergeDetails(source.getAnimeEpisodeUpdate(anime, emptyList(), fetchDetails = true, fetchEpisodes = false).anime).cacheAndConvert()
     }
 
     override suspend fun unitList(mediaId: String): List<BackendUnit> {
         val anime = SourceEntries.get<SAnime>(originId, "media", mediaId) ?: SAnime.create().apply { url = mediaId; title = "" }
-        return source.getEpisodeList(anime).map { it.cacheAndConvert(mediaId) }
+        return source.getAnimeEpisodeUpdate(anime, emptyList(), fetchDetails = false, fetchEpisodes = true).episodes.map { it.cacheAndConvert(mediaId) }
     }
 
     @Suppress("DEPRECATION")
