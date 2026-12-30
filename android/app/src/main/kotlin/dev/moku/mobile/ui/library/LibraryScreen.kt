@@ -12,8 +12,6 @@ import androidx.compose.foundation.combinedClickable
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
-import androidx.compose.foundation.layout.ExperimentalLayoutApi
-import androidx.compose.foundation.layout.FlowRow
 import androidx.compose.foundation.layout.PaddingValues
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.aspectRatio
@@ -68,6 +66,7 @@ import dev.moku.mobile.library.LibraryMediaEntity
 import dev.moku.mobile.library.LocalLibraryRepository
 import dev.moku.mobile.ui.components.ContentTypeFilterController
 import dev.moku.mobile.ui.components.MokuChip
+import dev.moku.mobile.ui.components.ChipRow
 import dev.moku.mobile.ui.components.MokuHeaderAction
 import dev.moku.mobile.ui.components.MokuSearchField
 import dev.moku.mobile.ui.components.MokuSectionLabel
@@ -568,12 +567,6 @@ private fun EmptyState(title: String, body: String, action: String, onAction: ()
         Text(body, style = MokuText.meta, color = colors.textFaint)
         Box(Modifier.padding(top = MokuSpacing.Sp2)) { MokuChip(action, selected = false, onClick = onAction) }
     }
-}
-
-@OptIn(ExperimentalLayoutApi::class)
-@Composable
-private fun ChipRow(content: @Composable () -> Unit) {
-    FlowRow(horizontalArrangement = Arrangement.spacedBy(MokuSpacing.Sp2), verticalArrangement = Arrangement.spacedBy(MokuSpacing.Sp2)) { content() }
 }
 
 @Composable
