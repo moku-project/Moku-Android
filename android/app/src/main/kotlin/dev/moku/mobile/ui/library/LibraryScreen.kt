@@ -12,6 +12,9 @@ import androidx.compose.foundation.combinedClickable
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
+import androidx.compose.foundation.layout.heightIn
+import androidx.compose.foundation.rememberScrollState
+import androidx.compose.foundation.verticalScroll
 import androidx.compose.foundation.layout.PaddingValues
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.aspectRatio
@@ -96,8 +99,10 @@ private data class LibraryFilters(
     val progress: Progress? = null,
     val downloaded: Boolean = false,
     val status: Status? = null,
+    // Lowercased; a title has to have every one.
+    val genres: Set<String> = emptySet(),
 ) {
-    val active get() = progress != null || downloaded || status != null
+    val active get() = progress != null || downloaded || status != null || genres.isNotEmpty()
 }
 
 private data class LibraryData(
@@ -235,6 +240,7 @@ fun LibraryScreen(
         }
         .filter { !filters.downloaded || it.key in data.downloaded }
         .filter { filters.status == null || it.statusValue() == filters.status }
+        .filter { filters.genres.isEmpty() || it.genres.map { g -> g.lowercase() }.containsAll(filters.genres) }
         .let { list ->
             val sorted = when (sortMode) {
                 LibrarySort.TITLE -> list.sortedBy { it.title.lowercase() }
@@ -370,6 +376,20 @@ fun LibraryScreen(
                     MokuChip("Any", selected = filters.status == null) { filters = filters.copy(status = null) }
                     Status.entries.forEach { s ->
                         MokuChip(s.label, selected = filters.status == s) { filters = filters.copy(status = s) }
+                    }
+                }
+                val genres = remember(inTab) { genreCounts(inTab) }
+                if (genres.isNotEmpty()) {
+                    MokuSectionLabel("Genres")
+                    Column(Modifier.heightIn(max = 280.dp).verticalScroll(rememberScrollState())) {
+                        ChipRow {
+                            genres.forEach { (key, name, count) ->
+                                val on = key in filters.genres
+                                MokuChip(name, selected = on, count = count.takeIf { !on }) {
+                                    filters = filters.copy(genres = if (on) filters.genres - key else filters.genres + key)
+                                }
+                            }
+                        }
                     }
                 }
             }
@@ -585,3 +605,10 @@ private fun EntrySheet(
         SheetRow("Remove from library", selected = false, icon = R.drawable.ph_trash_light, danger = true, onClick = onRemove)
     }
 }
+
+/** Each genre in [items] once whatever its spelling, as (lowercased key, first spelling, titles with it), most titles first. */
+private fun genreCounts(items: List<LibraryMediaEntity>): List<Triple<String, String, Int>> =
+    items.flatMap { it.genres.distinctBy(String::lowercase) }
+        .groupBy { it.lowercase() }
+        .map { (key, names) -> Triple(key, names.first(), names.size) }
+        .sortedByDescending { it.third }

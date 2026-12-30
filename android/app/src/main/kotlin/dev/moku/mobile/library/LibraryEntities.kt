@@ -16,7 +16,9 @@ data class LibraryMediaEntity(
     val genresCsv: String = "",
     val addedAt: Long,
     val lastViewedAt: Long? = null,
-)
+) {
+    val genres: List<String> get() = genresCsv.split(',').map { it.trim() }.filter { it.isNotEmpty() }
+}
 
 data class FolderEntity(
     val id: Long = 0,
