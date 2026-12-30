@@ -190,13 +190,6 @@ class ReadingProgressDao(private val db: LocalLibraryDatabase) {
         ).use { c -> buildList { while (c.moveToNext()) add(c.toProgressEntity()) } }
     }
 
-    suspend fun nextUnread(originId: String, mediaId: String): ReadingProgressEntity? = withContext(Dispatchers.IO) {
-        db.readableDatabase.query(
-            "reading_progress", null, "originId = ? AND mediaId = ? AND completed = 0",
-            arrayOf(originId, mediaId), null, null, "updatedAt DESC", "1",
-        ).use { c -> if (c.moveToFirst()) c.toProgressEntity() else null }
-    }
-
     private fun android.database.Cursor.toProgressEntity() = ReadingProgressEntity(
         originId = getStringOrNull("originId")!!,
         mediaId = getStringOrNull("mediaId")!!,

@@ -100,9 +100,6 @@ class LocalLibraryRepository(context: Context) : LibraryStore {
     override suspend fun getProgressForMedia(originId: String, mediaId: String): List<ReadingProgressEntity> =
         progressDao.forMedia(originId, mediaId)
 
-    override suspend fun nextUnread(originId: String, mediaId: String): ReadingProgressEntity? =
-        progressDao.nextUnread(originId, mediaId)
-
     override suspend fun getProgressSince(since: Long): List<ReadingProgressEntity> =
         progressDao.getAllSince(since).filter { it.originId.startsWith("local:") }
 

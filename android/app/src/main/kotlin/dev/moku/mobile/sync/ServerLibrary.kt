@@ -174,8 +174,6 @@ class ServerLibrary(context: Context) : LibraryStore {
         return progressDao.forMedia(originId, mediaId)
     }
 
-    override suspend fun nextUnread(originId: String, mediaId: String): ReadingProgressEntity? = progressDao.nextUnread(originId, mediaId)
-
     override suspend fun getProgressSince(since: Long): List<ReadingProgressEntity> =
         progressDao.getAllSince(since).filter { ServerOrigin.isCurrent(it.originId) }
 

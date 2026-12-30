@@ -228,9 +228,6 @@ class CoreLibrary(context: Context, private val strict: Boolean = false) : Libra
         toProgress(originId, mediaId, id, rows)
     }
 
-    override suspend fun nextUnread(originId: String, mediaId: String): ReadingProgressEntity? =
-        getProgressForMedia(originId, mediaId).filter { !it.completed }.maxByOrNull { it.updatedAt }
-
     override suspend fun getProgressSince(since: Long): List<ReadingProgressEntity> = read(emptyList()) {
         val started = libraryItems().mapNotNull { item ->
             val origin = originOf(item) ?: return@mapNotNull null

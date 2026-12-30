@@ -61,7 +61,6 @@ interface LibraryStore {
 
     suspend fun getProgress(originId: String, mediaId: String, unitId: String): ReadingProgressEntity?
     suspend fun getProgressForMedia(originId: String, mediaId: String): List<ReadingProgressEntity>
-    suspend fun nextUnread(originId: String, mediaId: String): ReadingProgressEntity?
 
     /** Every progress update at or after [since] (epoch millis) across this library, for Home's stats. */
     suspend fun getProgressSince(since: Long): List<ReadingProgressEntity>

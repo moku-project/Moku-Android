@@ -62,7 +62,7 @@ object HomeDataLoader {
                 .sortedByDescending { it.lastViewedAt }
                 // The most recent title is already the Continue reading card.
                 .drop(1)
-                .firstOrNull { media -> repo.nextUnread(media.originId, media.mediaId) != null }
+                .firstOrNull { media -> allProgress.any { it.originId == media.originId && it.mediaId == media.mediaId && !it.completed } }
             val upNext = upNextMedia?.let { toContinueReadingItem(it, allProgress) }
 
             val local = HomeState(
