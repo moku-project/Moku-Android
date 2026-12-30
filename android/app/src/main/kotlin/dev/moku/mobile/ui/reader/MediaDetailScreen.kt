@@ -45,6 +45,7 @@ import androidx.compose.material3.Text
 import androidx.compose.material3.rememberModalBottomSheetState
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.LaunchedEffect
+import androidx.compose.runtime.derivedStateOf
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableIntStateOf
 import androidx.compose.runtime.mutableStateOf
@@ -292,18 +293,20 @@ fun MediaDetailScreen(
         state.units.withIndex().sortedWith(compareBy({ it.value.num() ?: Float.MAX_VALUE }, { -it.index })).map { it.value }
     }
     val groups = remember(ordered) { ordered.map { it.group() }.filter { it.isNotBlank() }.groupingBy { it }.eachCount() }
-    val inGroups = ordered.filter { filter.scanlators.isEmpty() || it.group() in filter.scanlators }
-    val shown = inGroups
-        .filter {
-            when (filter.show) {
-                Show.ALL -> true
-                Show.UNREAD -> progress[it.id]?.completed != true
-                Show.DOWNLOADED -> downloads[it.id] == DownloadStatus.DONE || onServer[it.id] == DownloadStatus.DONE
+    val inGroups = remember(ordered, filter.scanlators) { ordered.filter { filter.scanlators.isEmpty() || it.group() in filter.scanlators } }
+    val shown = remember(inGroups, filter, progress, downloads, onServer) {
+        inGroups
+            .filter {
+                when (filter.show) {
+                    Show.ALL -> true
+                    Show.UNREAD -> progress[it.id]?.completed != true
+                    Show.DOWNLOADED -> downloads[it.id] == DownloadStatus.DONE || onServer[it.id] == DownloadStatus.DONE
+                }
             }
-        }
-        .let { list -> if (filter.dedupe) list.distinctBy { it.num() ?: it.id } else list }
-        .let { list -> if (filter.byDate) list.sortedBy { it.uploadedAt ?: 0L } else list }
-        .let { list -> if (filter.descending) list.reversed() else list }
+            .let { list -> if (filter.dedupe) list.distinctBy { it.num() ?: it.id } else list }
+            .let { list -> if (filter.byDate) list.sortedBy { it.uploadedAt ?: 0L } else list }
+            .let { list -> if (filter.descending) list.reversed() else list }
+    }
 
     val readCount = inGroups.count { progress[it.id]?.completed == true }
     val inProgress = inGroups.filter { progress[it.id]?.let { p -> !p.completed && p.progress > 0f } == true }
@@ -416,6 +419,8 @@ fun MediaDetailScreen(
         }
         else -> Box(Modifier.fillMaxSize()) {
             val listState = rememberLazyListState()
+            // Read through derivedStateOf so scrolling past each row doesn't recompose the whole page.
+            val scrolled by remember { derivedStateOf { listState.firstVisibleItemIndex > 0 } }
             LazyColumn(
                 Modifier.fillMaxSize(),
                 state = listState,
@@ -552,7 +557,7 @@ fun MediaDetailScreen(
                 }
             }
 
-            if (listState.firstVisibleItemIndex > 0) {
+            if (scrolled) {
                 Box(Modifier.fillMaxWidth().windowInsetsTopHeight(WindowInsets.statusBars).background(colors.bgVoid))
             }
 
