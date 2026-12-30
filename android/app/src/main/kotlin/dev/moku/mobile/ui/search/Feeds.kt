@@ -18,6 +18,7 @@ import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.LaunchedEffect
+import androidx.compose.runtime.derivedStateOf
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateListOf
 import androidx.compose.runtime.mutableStateOf
@@ -75,8 +76,9 @@ internal fun FeedGrid(
         fetchNext(feeds, pages)
         snapshotFlow { grid.layoutInfo.let { nearEnd(it) to it.totalItemsCount } }
             .distinctUntilChanged()
-            .collect { (near, _) ->
-                if (near && pages.any { it.hasMore }) {
+            .collect { (near, shown) ->
+                // Nothing laid out yet reads as "near the end"; wait for the grid so a first page doesn't pull a second.
+                if (near && shown > 0 && pages.any { it.hasMore }) {
                     more = true
                     fetchNext(feeds, pages)
                     more = false
@@ -84,7 +86,7 @@ internal fun FeedGrid(
             }
     }
 
-    val results = dedupeMedia(interleave(pages.mapNotNull { it.items }))
+    val results by remember(pages) { derivedStateOf { dedupeMedia(interleave(pages.mapNotNull { it.items })) } }
     val loading = pages.any { it.items == null }
     LaunchedEffect(loading || more) { onLoading(loading || more) }
 
