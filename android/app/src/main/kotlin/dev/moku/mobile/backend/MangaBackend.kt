@@ -13,6 +13,8 @@ interface ContentBackend {
 
     val contentType: MediaContentType
 
+    val capabilities: ContentBackendCapabilities
+
     suspend fun popularMedia(page: Int): BackendPage<BackendMedia>
 
     suspend fun latestUpdates(page: Int): BackendPage<BackendMedia>
@@ -34,6 +36,7 @@ interface ContentBackend {
 data class ContentBackendCapabilities(
     val supportsOffline: Boolean,
     val supportsFilters: Boolean = true,
+    val supportsLatest: Boolean = true,
 )
 
 data class BackendPage<T>(val items: List<T>, val hasNextPage: Boolean)

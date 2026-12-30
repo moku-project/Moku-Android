@@ -12,7 +12,7 @@ class LocalNovelBackend(
     override val displayName: String = plugin.name
     override val contentType: MediaContentType = MediaContentType.NOVEL
 
-    val capabilities = ContentBackendCapabilities(supportsOffline = true, supportsFilters = false)
+    override val capabilities = ContentBackendCapabilities(supportsOffline = true, supportsFilters = false)
 
     override suspend fun popularMedia(page: Int): BackendPage<BackendMedia> {
         val items = plugin.popularNovels(page, showLatest = false)

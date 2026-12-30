@@ -30,11 +30,12 @@ class RemoteTsunaguBackend(
     private val extensionId: String,
     override val displayName: String,
     override val contentType: MediaContentType,
+    supportsLatest: Boolean,
 ) : ContentBackend {
 
     override val originId: String = ServerOrigin.of(instanceId, contentType, extensionId)
 
-    val capabilities = ContentBackendCapabilities(supportsOffline = false)
+    override val capabilities = ContentBackendCapabilities(supportsOffline = false, supportsLatest = supportsLatest)
 
     override suspend fun popularMedia(page: Int): BackendPage<BackendMedia> {
         val data = client.query(

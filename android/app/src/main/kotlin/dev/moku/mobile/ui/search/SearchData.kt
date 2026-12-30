@@ -7,7 +7,6 @@ import dev.moku.mobile.backend.MediaContentType
 import dev.moku.mobile.core.CoreExtensions
 import dev.moku.mobile.extension.extensionPackage
 import dev.moku.mobile.repository.LocalRepositoryManager
-import dev.moku.mobile.remote.RemoteTsunaguBackend
 import dev.moku.mobile.remote.ServerSession
 import dev.moku.mobile.sync.ServerSources
 import kotlinx.coroutines.Dispatchers
@@ -51,7 +50,7 @@ object SearchBackends {
     private suspend fun load(context: Context, pick: SourceOption, type: MediaContentType): ContentBackend {
         if (pick.onServer) {
             val (_, instanceId, extensionId) = pick.key.split(":", limit = 3)
-            return RemoteTsunaguBackend(ServerSession.client, instanceId, extensionId, pick.name, type)
+            return ServerSources.backend(context, instanceId, type, extensionId)
         }
         return LocalBackendFactory.local(context, type, pick.extensionId!!)
     }

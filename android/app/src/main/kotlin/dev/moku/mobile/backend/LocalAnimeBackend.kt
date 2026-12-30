@@ -1,5 +1,6 @@
 package dev.moku.mobile.backend
 
+import eu.kanade.tachiyomi.animesource.AnimeCatalogueSource
 import eu.kanade.tachiyomi.animesource.AnimeSource
 import eu.kanade.tachiyomi.animesource.model.AnimeFilter
 import eu.kanade.tachiyomi.animesource.model.AnimeFilterList
@@ -19,8 +20,7 @@ class LocalAnimeBackend(
     override val displayName: String = source.name
     override val contentType: MediaContentType = MediaContentType.ANIME
 
-    val capabilities = ContentBackendCapabilities(supportsOffline = true)
-
+    override val capabilities = ContentBackendCapabilities(supportsOffline = true, supportsLatest = (source as? AnimeCatalogueSource)?.supportsLatest == true)
 
     override suspend fun popularMedia(page: Int): BackendPage<BackendMedia> {
         val result = source.getPopularAnime(page)

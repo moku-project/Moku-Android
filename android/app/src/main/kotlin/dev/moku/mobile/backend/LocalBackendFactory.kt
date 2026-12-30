@@ -7,7 +7,6 @@ import dev.moku.mobile.extension.RuntimeBootstrap
 import dev.moku.mobile.extension.extensionPackage
 import dev.moku.mobile.novel.NovelPluginCache
 import dev.moku.mobile.novel.NovelPluginLoader
-import dev.moku.mobile.remote.RemoteTsunaguBackend
 import dev.moku.mobile.remote.ServerSession
 import dev.moku.mobile.sync.ServerOrigin
 import dev.moku.mobile.sync.ServerSources
@@ -19,12 +18,11 @@ object LocalBackendFactory {
     suspend fun reconstruct(context: Context, originId: String): ContentBackend {
         ServerOrigin.parse(originId)?.let { ref ->
             ServerSession.init(context)
-            val server = ServerSession.current
-            if (server?.instanceId != ref.instanceId) {
+            if (ServerSession.current?.instanceId != ref.instanceId) {
                 val name = ServerSession.nameOf(ref.instanceId) ?: "a server"
                 throw UnresolvableOriginException(originId, "This title is from $name, which this phone isn't signed in to")
             }
-            return RemoteTsunaguBackend(ServerSession.client, ref.instanceId, ref.extensionId, ServerSources.name(context, ref.extensionId) ?: server.name ?: "Server", ref.type)
+            return ServerSources.backend(context, ref.instanceId, ref.type, ref.extensionId)
         }
         val parts = originId.split(":", limit = 3)
         require(parts.size == 3 && parts[0] == "local") { "Not a local originId: $originId" }
