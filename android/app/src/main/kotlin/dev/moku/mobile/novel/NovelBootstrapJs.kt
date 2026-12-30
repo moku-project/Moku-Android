@@ -153,6 +153,27 @@ object NovelBootstrapJs {
                 },
             };
         })('__NOVEL_NAMESPACE__');
+        // @libs/aes mirrors @noble/ciphers/aes over a synchronous host call; bytes cross as base64.
+        __modules['@libs/aes'] = (function() {
+            function bytes(v) { return typeof v === 'string' ? new TextEncoder().encode(v) : v; }
+            function b64(v) { var u = bytes(v), s = ''; for (var i = 0; i < u.length; i++) s += String.fromCharCode(u[i]); return btoa(s); }
+            function unb64(s) { var b = atob(s), u = new Uint8Array(b.length); for (var i = 0; i < b.length; i++) u[i] = b.charCodeAt(i); return u; }
+            function cipher(transform, key, iv, aad) {
+                function run(data, encrypt) {
+                    var out = AndroidBridge.aes(transform, b64(key), iv ? b64(iv) : '', aad ? b64(aad) : '', b64(data), encrypt);
+                    if (out === null || out === undefined) throw new Error(transform + ' failed');
+                    return unb64(out);
+                }
+                return { encrypt: function(d) { return run(d, true); }, decrypt: function(d) { return run(d, false); } };
+            }
+            function padding(opts) { return opts && opts.disablePadding ? 'NoPadding' : 'PKCS5Padding'; }
+            return {
+                gcm: function(key, nonce, aad) { return cipher('AES/GCM/NoPadding', key, nonce, aad); },
+                cbc: function(key, iv, opts) { return cipher('AES/CBC/' + padding(opts), key, iv); },
+                ctr: function(key, iv) { return cipher('AES/CTR/NoPadding', key, iv); },
+                ecb: function(key, opts) { return cipher('AES/ECB/' + padding(opts), key); },
+            };
+        })();
         __modules['@libs/filterInputs'] = {
             FilterTypes: { TextInput: 'Text', Picker: 'Picker', CheckboxGroup: 'Checkbox', ExcludableCheckboxGroup: 'XCheckbox', Switch: 'Switch' },
         };
@@ -160,38 +181,39 @@ object NovelBootstrapJs {
         // htmlparser2's callbacks over DOMParser: buffered until end(), then the tree is walked.
         __modules['htmlparser2'] = (function() {
             var VOID_ELEMENTS = { area:1, base:1, br:1, col:1, embed:1, hr:1, img:1, input:1, link:1, meta:1, param:1, source:1, track:1, wbr:1 };
-            function walk(node, onopentag, ontext, onclosetag) {
-                if (node.nodeType === 1) {
-                    var attribs = {};
-                    for (var i = 0; i < node.attributes.length; i++) {
-                        attribs[node.attributes[i].name] = node.attributes[i].value;
-                    }
-                    if (onopentag) onopentag(node.tagName.toLowerCase(), attribs);
-                    for (var c = 0; c < node.childNodes.length; c++) walk(node.childNodes[c], onopentag, ontext, onclosetag);
-                    if (onclosetag) onclosetag(node.tagName.toLowerCase());
-                } else if (node.nodeType === 3 && ontext) {
-                    ontext(node.nodeValue);
-                }
-            }
             function Parser(options) {
-                var buffer = '';
+                var opts = options || {}, buffer = '', paused = false;
+                function walk(node) {
+                    if (paused) return;
+                    if (node.nodeType === 1) {
+                        var attribs = {};
+                        for (var i = 0; i < node.attributes.length; i++) {
+                            attribs[node.attributes[i].name] = node.attributes[i].value;
+                        }
+                        if (opts.onopentag) opts.onopentag(node.tagName.toLowerCase(), attribs);
+                        for (var c = 0; c < node.childNodes.length; c++) walk(node.childNodes[c]);
+                        if (opts.onclosetag && !paused) opts.onclosetag(node.tagName.toLowerCase());
+                    } else if (node.nodeType === 3 && opts.ontext) {
+                        opts.ontext(node.nodeValue);
+                    }
+                }
                 this.write = function(chunk) { buffer += chunk; };
                 this.end = function() {
-                    var doc = new DOMParser().parseFromString('<body>' + buffer + '</body>', 'text/html');
-                    var body = doc.body;
-                    for (var i = 0; i < body.childNodes.length; i++) {
-                        walk(body.childNodes[i], options && options.onopentag, options && options.ontext, options && options.onclosetag);
-                    }
-                    if (options && options.onend) options.onend();
+                    var body = new DOMParser().parseFromString('<body>' + buffer + '</body>', 'text/html').body;
+                    for (var i = 0; i < body.childNodes.length; i++) walk(body.childNodes[i]);
+                    if (opts.onend && !paused) opts.onend();
                 };
+                this.pause = function() { paused = true; };
                 this.isVoidElement = function(name) { return !!VOID_ELEMENTS[name.toLowerCase()]; };
             }
             return { Parser: Parser };
         })();
 
+        // Plugins bundle their own copy and fall back to it when require returns nothing.
+        var __optionalModules = { '@libs/pluginError': true };
         function require(name) {
             var mod = __modules[name];
-            if (mod === undefined) throw new Error('novel plugin requires unsupported module: ' + name);
+            if (mod === undefined && !__optionalModules[name]) throw new Error('novel plugin requires unsupported module: ' + name);
             return mod;
         }
 

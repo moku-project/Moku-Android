@@ -140,6 +140,21 @@ class NovelJsRuntime private constructor(private val context: Context) {
         }
 
         @JavascriptInterface
+        fun aes(transform: String, key: String, iv: String, aad: String, data: String, encrypt: Boolean): String? = runCatching {
+            val b64 = java.util.Base64.getDecoder()
+            val keySpec = javax.crypto.spec.SecretKeySpec(b64.decode(key), "AES")
+            val cipher = javax.crypto.Cipher.getInstance(transform)
+            val mode = if (encrypt) javax.crypto.Cipher.ENCRYPT_MODE else javax.crypto.Cipher.DECRYPT_MODE
+            when {
+                iv.isEmpty() -> cipher.init(mode, keySpec)
+                transform.contains("GCM") -> cipher.init(mode, keySpec, javax.crypto.spec.GCMParameterSpec(128, b64.decode(iv)))
+                else -> cipher.init(mode, keySpec, javax.crypto.spec.IvParameterSpec(b64.decode(iv)))
+            }
+            if (aad.isNotEmpty()) cipher.updateAAD(b64.decode(aad))
+            java.util.Base64.getEncoder().encodeToString(cipher.doFinal(b64.decode(data)))
+        }.getOrNull()
+
+        @JavascriptInterface
         fun nativeFetch(callId: String, url: String, initJson: String) {
             scope.launch {
                 val result = try {
