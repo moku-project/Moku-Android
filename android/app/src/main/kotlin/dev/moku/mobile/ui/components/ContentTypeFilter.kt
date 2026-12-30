@@ -1,5 +1,6 @@
 package dev.moku.mobile.ui.components
 
+import androidx.compose.foundation.shape.CircleShape
 import android.content.Context
 import androidx.compose.animation.AnimatedContent
 import androidx.compose.animation.AnimatedVisibility
@@ -71,10 +72,10 @@ object ContentTypeFilterController {
 
 @DrawableRes
 private fun ContentTypeFilter.icon(fill: Boolean): Int = when (this) {
-    ContentTypeFilter.ALL -> if (fill) R.drawable.ph_squares_four_fill else R.drawable.ph_squares_four_light
-    ContentTypeFilter.MANGA -> if (fill) R.drawable.ph_image_square_fill else R.drawable.ph_image_square_light
-    ContentTypeFilter.NOVEL -> if (fill) R.drawable.ph_book_open_text_fill else R.drawable.ph_book_open_text_light
-    ContentTypeFilter.ANIME -> if (fill) R.drawable.ph_film_slate_fill else R.drawable.ph_film_slate_light
+    ContentTypeFilter.ALL -> if (fill) R.drawable.ph_squares_four_fill else R.drawable.ph_squares_four
+    ContentTypeFilter.MANGA -> if (fill) R.drawable.ph_image_square_fill else R.drawable.ph_image_square
+    ContentTypeFilter.NOVEL -> if (fill) R.drawable.ph_book_open_text_fill else R.drawable.ph_book_open_text
+    ContentTypeFilter.ANIME -> if (fill) R.drawable.ph_film_slate_fill else R.drawable.ph_film_slate
 }
 
 @Composable
@@ -85,9 +86,9 @@ fun ContentModeButton(size: Dp, iconSize: Dp, modifier: Modifier = Modifier) {
     val density = LocalDensity.current
     val active = ContentTypeFilterController.current
     var open by remember { mutableStateOf(false) }
-    val shape = RoundedCornerShape(MokuRadius.Xxl)
+    val shape = CircleShape
     val options = ContentTypeFilter.entries
-    val background by animateColorAsState(if (open) colors.accentDim else colors.bgRaised, MokuMotion.move(), label = "mode-bg")
+    val background by animateColorAsState(if (open) colors.bgSubtle else colors.bgRaised, MokuMotion.move(), label = "mode-bg")
 
     Box(modifier) {
         Box(
@@ -101,8 +102,7 @@ fun ContentModeButton(size: Dp, iconSize: Dp, modifier: Modifier = Modifier) {
                     haptics.tick()
                     ContentTypeFilterController.set(context, options[(active.ordinal + 1) % options.size])
                 }
-                .background(background)
-                .border(1.dp, colors.borderDim, shape),
+                .background(background),
             contentAlignment = Alignment.Center,
         ) {
             AnimatedContent(
@@ -132,9 +132,8 @@ fun ContentModeButton(size: Dp, iconSize: Dp, modifier: Modifier = Modifier) {
                 ) {
                     Column(
                         modifier = Modifier
-                            .clip(shape)
+                            .clip(RoundedCornerShape(30.dp))
                             .background(colors.bgRaised)
-                            .border(1.dp, colors.borderDim, shape)
                             .padding(6.dp),
                         verticalArrangement = Arrangement.spacedBy(4.dp),
                     ) {
@@ -143,18 +142,18 @@ fun ContentModeButton(size: Dp, iconSize: Dp, modifier: Modifier = Modifier) {
                             Box(
                                 modifier = Modifier
                                     .size(size - 12.dp)
-                                    .pressable(RoundedCornerShape(MokuRadius.Xl)) {
+                                    .pressable(CircleShape) {
                                         haptics.tick()
                                         ContentTypeFilterController.set(context, type)
                                         open = false
                                     }
-                                    .background(if (selected) colors.accentDim else Color.Transparent),
+                                    .background(if (selected) colors.textPrimary else Color.Transparent),
                                 contentAlignment = Alignment.Center,
                             ) {
                                 Icon(
                                     painterResource(type.icon(fill = selected)),
                                     contentDescription = type.label,
-                                    tint = if (selected) colors.accentBright else colors.textMuted,
+                                    tint = if (selected) colors.bgBase else colors.textMuted,
                                     modifier = Modifier.size(iconSize),
                                 )
                             }

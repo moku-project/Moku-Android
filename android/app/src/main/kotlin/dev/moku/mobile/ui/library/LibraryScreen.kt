@@ -1,5 +1,7 @@
 package dev.moku.mobile.ui.library
 
+import dev.moku.mobile.ui.components.MokuEmptyState
+import androidx.compose.foundation.shape.CircleShape
 import dev.moku.mobile.ui.components.SkeletonPosterGrid
 import dev.moku.mobile.ui.components.rememberReselectGridState
 import android.content.Context
@@ -255,12 +257,12 @@ fun LibraryScreen(
         MokuTopBar(
             title = "Library",
             trailing = {
-                MokuHeaderAction(R.drawable.ph_magnifying_glass_light, "Search", active = searchOpen || query.isNotEmpty()) {
+                MokuHeaderAction(R.drawable.ph_magnifying_glass, "Search", active = searchOpen || query.isNotEmpty()) {
                     if (searchOpen) query = ""
                     searchOpen = !searchOpen
                 }
-                MokuHeaderAction(if (descending) R.drawable.ph_sort_descending_light else R.drawable.ph_sort_ascending_light, "Sort") { sheet = Sheet.SORT }
-                MokuHeaderAction(R.drawable.ph_funnel_simple_light, "Filter", active = filters.active) { sheet = Sheet.FILTER }
+                MokuHeaderAction(if (descending) R.drawable.ph_sort_descending else R.drawable.ph_sort_ascending, "Sort") { sheet = Sheet.SORT }
+                MokuHeaderAction(R.drawable.ph_funnel_simple, "Filter", active = filters.active) { sheet = Sheet.FILTER }
             },
         )
 
@@ -437,23 +439,22 @@ fun LibraryScreen(
 @Composable
 private fun FolderEditChip(hasFolders: Boolean, onClick: () -> Unit) {
     val colors = MokuTheme.colors
-    val shape = RoundedCornerShape(MokuRadius.Md)
     Row(
         Modifier
-            .height(32.dp)
-            .pressable(shape, pressedScale = 0.94f, onClick = onClick)
-            .border(1.dp, colors.borderDim, shape)
-            .padding(horizontal = MokuSpacing.Sp3),
+            .height(34.dp)
+            .pressable(CircleShape, pressedScale = 0.94f, onClick = onClick)
+            .background(colors.bgRaised)
+            .padding(horizontal = 14.dp),
         verticalAlignment = Alignment.CenterVertically,
         horizontalArrangement = Arrangement.spacedBy(6.dp),
     ) {
         Icon(
-            painterResource(if (hasFolders) R.drawable.ph_pencil_simple_light else R.drawable.ph_folder_simple_plus_light),
+            painterResource(if (hasFolders) R.drawable.ph_pencil_simple else R.drawable.ph_folder_simple_plus),
             contentDescription = null,
-            tint = colors.textMuted,
-            modifier = Modifier.size(13.dp),
+            tint = colors.textSecondary,
+            modifier = Modifier.size(15.dp),
         )
-        Text(if (hasFolders) "Edit" else "New folder", style = MokuText.meta, color = colors.textMuted, maxLines = 1)
+        Text(if (hasFolders) "Edit" else "New folder", style = MokuText.chip, color = colors.textSecondary, maxLines = 1)
     }
 }
 
@@ -462,7 +463,7 @@ private fun FolderEditChip(hasFolders: Boolean, onClick: () -> Unit) {
 private fun LibraryCard(entry: LibraryMediaEntity, downloaded: Boolean, moving: Boolean, dimmed: Boolean, onClick: () -> Unit, onLongClick: () -> Unit) {
     val colors = MokuTheme.colors
     val haptics = LocalHapticFeedback.current
-    val shape = RoundedCornerShape(MokuRadius.Md)
+    val shape = RoundedCornerShape(MokuRadius.Cover)
     Column(
         modifier = Modifier.alpha(if (dimmed) 0.4f else 1f).combinedClickable(
             onClick = onClick,
@@ -478,8 +479,7 @@ private fun LibraryCard(entry: LibraryMediaEntity, downloaded: Boolean, moving: 
                 .fillMaxWidth()
                 .aspectRatio(2f / 3f)
                 .clip(shape)
-                .background(colors.bgRaised)
-                .border(1.dp, colors.borderDim, shape),
+                .background(colors.bgRaised),
         ) {
             if (entry.thumbnailUrl != null) {
                 AsyncImage(
@@ -490,28 +490,27 @@ private fun LibraryCard(entry: LibraryMediaEntity, downloaded: Boolean, moving: 
                 )
             } else {
                 Icon(
-                    painterResource(R.drawable.ph_book_open_light),
+                    painterResource(R.drawable.ph_book_open),
                     contentDescription = null,
                     tint = colors.textFaint,
                     modifier = Modifier.align(Alignment.Center).size(24.dp),
                 )
             }
             if (downloaded) {
-                val badge = RoundedCornerShape(MokuRadius.Sm)
+                val badge = CircleShape
                 Box(
                     Modifier
                         .align(Alignment.TopEnd)
-                        .padding(5.dp)
+                        .padding(6.dp)
                         .clip(badge)
                         .background(Color.Black.copy(alpha = 0.62f))
-                        .border(1.dp, Color.White.copy(alpha = 0.18f), badge)
-                        .padding(4.dp),
+                        .padding(5.dp),
                 ) {
                     Icon(painterResource(R.drawable.ph_download_simple_bold), contentDescription = "Downloaded", tint = Color.White.copy(alpha = 0.85f), modifier = Modifier.size(10.dp))
                 }
             }
             if (moving) {
-                val badge = RoundedCornerShape(MokuRadius.Sm)
+                val badge = CircleShape
                 Text(
                     "Moving",
                     style = MokuText.meta,
@@ -521,15 +520,14 @@ private fun LibraryCard(entry: LibraryMediaEntity, downloaded: Boolean, moving: 
                         .padding(5.dp)
                         .clip(badge)
                         .background(Color.Black.copy(alpha = 0.62f))
-                        .border(1.dp, Color.White.copy(alpha = 0.18f), badge)
-                        .padding(horizontal = 5.dp, vertical = 2.dp),
+                        .padding(horizontal = 8.dp, vertical = 3.dp),
                 )
             }
         }
         Text(
             entry.title,
-            style = MokuText.caption,
-            color = colors.textSecondary,
+            style = MokuText.cardTitle,
+            color = colors.textPrimary,
             minLines = 2,
             maxLines = 2,
             overflow = TextOverflow.Ellipsis,
@@ -541,7 +539,7 @@ private fun LibraryCard(entry: LibraryMediaEntity, downloaded: Boolean, moving: 
 @Composable
 private fun MovingNotice(moving: Map<String, String>, retrying: Boolean, onRetry: () -> Unit) {
     val colors = MokuTheme.colors
-    val shape = RoundedCornerShape(MokuRadius.Md)
+    val shape = RoundedCornerShape(MokuRadius.Group)
     val n = moving.size
     val reason = moving.values.groupingBy { it }.eachCount().maxByOrNull { it.value }?.key.orEmpty()
     Row(
@@ -550,8 +548,7 @@ private fun MovingNotice(moving: Map<String, String>, retrying: Boolean, onRetry
             .fillMaxWidth()
             .clip(shape)
             .background(colors.bgRaised)
-            .border(1.dp, colors.borderDim, shape)
-            .padding(start = MokuSpacing.Sp3, end = MokuSpacing.Sp2, top = MokuSpacing.Sp2, bottom = MokuSpacing.Sp2),
+            .padding(start = MokuSpacing.Sp4, end = MokuSpacing.Sp2, top = MokuSpacing.Sp2, bottom = MokuSpacing.Sp2),
         verticalAlignment = Alignment.CenterVertically,
         horizontalArrangement = Arrangement.spacedBy(MokuSpacing.Sp2),
     ) {
@@ -575,17 +572,7 @@ private fun MovingNotice(moving: Map<String, String>, retrying: Boolean, onRetry
 
 @Composable
 private fun EmptyState(title: String, body: String, action: String, onAction: () -> Unit) {
-    val colors = MokuTheme.colors
-    Column(
-        Modifier.fillMaxSize().padding(MokuSpacing.Sp6),
-        horizontalAlignment = Alignment.CenterHorizontally,
-        verticalArrangement = Arrangement.spacedBy(MokuSpacing.Sp2, Alignment.CenterVertically),
-    ) {
-        Icon(painterResource(R.drawable.ph_books_light), contentDescription = null, tint = colors.textFaint, modifier = Modifier.size(28.dp))
-        Text(title, style = MokuText.body, color = colors.textMuted)
-        Text(body, style = MokuText.meta, color = colors.textFaint)
-        Box(Modifier.padding(top = MokuSpacing.Sp2)) { MokuChip(action, selected = false, onClick = onAction) }
-    }
+    MokuEmptyState(R.drawable.ph_books, title, body, Modifier.fillMaxSize(), action = action, onAction = onAction)
 }
 
 @Composable
@@ -601,7 +588,7 @@ private fun EntrySheet(
     SheetBody(entry.title) {
         FolderPicker(folders, memberOf, onToggle = onToggleFolder, onCreate = onCreateFolder)
         Box(Modifier.fillMaxWidth().height(1.dp).background(colors.borderDim))
-        SheetRow("Remove from library", selected = false, icon = R.drawable.ph_trash_light, danger = true, onClick = onRemove)
+        SheetRow("Remove from library", selected = false, icon = R.drawable.ph_trash, danger = true, onClick = onRemove)
     }
 }
 

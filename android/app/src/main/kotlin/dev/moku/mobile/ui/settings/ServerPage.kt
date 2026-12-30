@@ -143,7 +143,7 @@ internal fun ServerPage(onBack: () -> Unit) {
                         error?.let { Text(it, style = MokuText.meta, color = Danger) }
                         Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.End, verticalAlignment = Alignment.CenterVertically) {
                             if (busy) Text("Connecting…", style = MokuText.meta, color = colors.textMuted, modifier = Modifier.padding(end = MokuSpacing.Sp3))
-                            ActionChip(if (current == null) "Connect" else "Sign in", icon = R.drawable.ph_cloud_check_light, accent = true) {
+                            ActionChip(if (current == null) "Connect" else "Sign in", icon = R.drawable.ph_cloud_check, accent = true) {
                                 connect(current?.baseUrl ?: url)
                             }
                         }
@@ -164,7 +164,7 @@ internal fun ServerPage(onBack: () -> Unit) {
                         "Server mode",
                         checked = serverMode,
                         onCheckedChange = { ServerSession.setServerMode(context, it) },
-                        icon = R.drawable.ph_hard_drives_light,
+                        icon = R.drawable.ph_hard_drives,
                     )
                 }
             }
@@ -172,13 +172,13 @@ internal fun ServerPage(onBack: () -> Unit) {
                 SettingsGroup(footer = "Progress read on this phone is saved here first and sent as soon as the server can be reached.") {
                     SettingsRow(
                         current.name ?: "Tsunagu",
-                        icon = if (reachable) R.drawable.ph_cloud_check_light else R.drawable.ph_cloud_slash_light,
+                        icon = if (reachable) R.drawable.ph_cloud_check else R.drawable.ph_cloud_slash,
                         subtitle = current.baseUrl,
                     )
                     GroupDivider()
                     SettingsRow(
                         if (reachable) "Connected" else "Can't connect",
-                        icon = R.drawable.ph_arrows_clockwise_light,
+                        icon = R.drawable.ph_arrows_clockwise,
                         subtitle = when {
                             status.running -> "Checking…"
                             !reachable -> "Tap to try again"
@@ -203,7 +203,7 @@ internal fun ServerPage(onBack: () -> Unit) {
                     },
                 ) {
                     if (!confirmDisconnect) {
-                        SettingsRow("Disconnect", icon = R.drawable.ph_x_light, danger = true) { confirmDisconnect = true }
+                        SettingsRow("Disconnect", icon = R.drawable.ph_x, danger = true) { confirmDisconnect = true }
                     } else {
                         SettingsRow(
                             "Disconnect, keep downloads",
@@ -213,12 +213,12 @@ internal fun ServerPage(onBack: () -> Unit) {
                         GroupDivider()
                         SettingsRow(
                             "Disconnect and delete downloads",
-                            icon = R.drawable.ph_trash_light,
+                            icon = R.drawable.ph_trash,
                             danger = true,
                             subtitle = if (downloadCount > 0) "Removes $downloadCount from this phone" else null,
                         ) { disconnect(keepDownloads = false) }
                         GroupDivider()
-                        SettingsRow("Cancel", icon = R.drawable.ph_x_light) { confirmDisconnect = false }
+                        SettingsRow("Cancel", icon = R.drawable.ph_x) { confirmDisconnect = false }
                     }
                 }
             }

@@ -126,7 +126,7 @@ private fun ThemeCard(name: String, palette: MokuPalette, selected: Boolean, onC
             if (selected) Icon(painterResource(R.drawable.ph_check_bold), contentDescription = "Selected", tint = colors.accentFg, modifier = Modifier.size(12.dp))
             if (onEdit != null) {
                 Icon(
-                    painterResource(R.drawable.ph_pencil_simple_light),
+                    painterResource(R.drawable.ph_pencil_simple),
                     contentDescription = "Edit $name",
                     tint = colors.textMuted,
                     modifier = Modifier.size(26.dp).clip(RoundedCornerShape(MokuRadius.Sm)).clickable(onClick = onEdit).padding(5.dp),
@@ -151,7 +151,7 @@ private fun NewThemeCard(onClick: () -> Unit, modifier: Modifier = Modifier) {
             horizontalAlignment = Alignment.CenterHorizontally,
             verticalArrangement = Arrangement.spacedBy(6.dp, Alignment.CenterVertically),
         ) {
-            IconTile(R.drawable.ph_plus_light, tint = colors.accentFg, background = colors.accentMuted)
+            IconTile(R.drawable.ph_plus, tint = colors.textSecondary)
             Text("New theme", style = MokuText.meta, color = colors.textMuted)
         }
         Text(" ", style = MokuText.caption)
@@ -179,13 +179,13 @@ fun AppearancePage(onBack: () -> Unit, onEditTheme: (String?) -> Unit) {
     }
 
     SettingsPage("Appearance", onBack = onBack, trailing = {
-        MokuHeaderAction(R.drawable.ph_download_simple_light, "Import theme") { importLauncher.launch(arrayOf("application/json", "text/*", "*/*")) }
+        MokuHeaderAction(R.drawable.ph_download_simple, "Import theme") { importLauncher.launch(arrayOf("application/json", "text/*", "*/*")) }
     }) {
         item {
             SettingsGroup(footer = "Uses Light while your phone is in light mode, and your theme below otherwise.") {
                 SettingsToggleRow(
                     title = "Match system",
-                    icon = R.drawable.ph_device_mobile_light,
+                    icon = R.drawable.ph_device_mobile,
                     checked = ThemeController.followSystem,
                     onCheckedChange = { ThemeController.setFollowSystem(context, it) },
                 )
@@ -290,7 +290,7 @@ fun ThemeEditorPage(editingId: String?, onBack: () -> Unit) {
         }
         item {
             SettingsGroup {
-                SettingsRow("Share theme", icon = R.drawable.ph_share_network_light, subtitle = "Send it as a file desktop Moku can import too", onClick = {
+                SettingsRow("Share theme", icon = R.drawable.ph_share_network, subtitle = "Send it as a file desktop Moku can import too", onClick = {
                     val send = Intent(Intent.ACTION_SEND).setType("application/json").putExtra(Intent.EXTRA_TEXT, ThemeController.exportJson(name, palette))
                     context.startActivity(Intent.createChooser(send, "Share theme"))
                 })
@@ -298,7 +298,7 @@ fun ThemeEditorPage(editingId: String?, onBack: () -> Unit) {
                     GroupDivider()
                     SettingsRow(
                         if (confirmDelete) "Tap again to delete" else "Delete theme",
-                        icon = R.drawable.ph_trash_light,
+                        icon = R.drawable.ph_trash,
                         danger = true,
                         onClick = {
                             if (confirmDelete) {
@@ -399,7 +399,6 @@ private fun GradientSlider(label: String, fraction: Float, brush: Brush, thumb: 
                 .height(28.dp)
                 .clip(shape)
                 .background(brush)
-                .border(1.dp, colors.borderBase, shape)
                 .pointerInput(Unit) { detectTapGestures { update((it.x / size.width).coerceIn(0f, 1f)) } }
                 .pointerInput(Unit) { detectHorizontalDragGestures { change, _ -> update((change.position.x / size.width).coerceIn(0f, 1f)) } },
         ) {

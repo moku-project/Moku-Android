@@ -125,19 +125,19 @@ internal fun PageReaderScreen(
                 Icon(painterResource(R.drawable.ph_download_simple_fill), contentDescription = "Downloaded", tint = MokuTheme.colors.accent, modifier = Modifier.size(14.dp))
             }
             Text("${position.second + 1} / ${position.third}", style = MokuText.sub, color = MokuTheme.colors.textMuted)
-            ChromeButton(R.drawable.ph_sliders_horizontal_light, "Reader settings") { settings = true }
+            ChromeButton(R.drawable.ph_sliders_horizontal, "Reader settings") { settings = true }
         }
 
         ReaderBottomBar(chrome, Modifier.align(Alignment.BottomCenter)) {
             val rtl = mode == ReadingMode.RTL
-            NavGhostButton(R.drawable.ph_arrow_left_light, if (rtl) "Next chapter" else "Previous chapter", enabled = if (rtl) nav.next != null else nav.prev != null) {
+            NavGhostButton(R.drawable.ph_arrow_left, if (rtl) "Next chapter" else "Previous chapter", enabled = if (rtl) nav.next != null else nav.prev != null) {
                 if (rtl) nav.onNext() else nav.onPrev()
             }
             SegmentedProgress(position.second, position.third, rtl, Modifier.weight(1f)) { index, commit ->
                 position = position.copy(second = index)
                 seek = index to commit
             }
-            NavGhostButton(R.drawable.ph_arrow_right_light, if (rtl) "Previous chapter" else "Next chapter", enabled = if (rtl) nav.prev != null else nav.next != null) {
+            NavGhostButton(R.drawable.ph_arrow_right, if (rtl) "Previous chapter" else "Next chapter", enabled = if (rtl) nav.prev != null else nav.next != null) {
                 if (rtl) nav.onPrev() else nav.onNext()
             }
         }
@@ -427,10 +427,10 @@ private fun PageImage(page: BackendPageImage, fit: Boolean, modifier: Modifier) 
                 horizontalAlignment = Alignment.CenterHorizontally,
                 verticalArrangement = Arrangement.spacedBy(MokuSpacing.Sp2, Alignment.CenterVertically),
             ) {
-                Icon(painterResource(R.drawable.ph_warning_circle_light), contentDescription = null, tint = colors.textMuted, modifier = Modifier.size(26.dp))
+                Icon(painterResource(R.drawable.ph_warning_circle), contentDescription = null, tint = colors.textMuted, modifier = Modifier.size(26.dp))
                 Text("Page ${page.index + 1} didn't load", style = MokuText.body, color = colors.textSecondary)
                 s.result.throwable.message?.let { Text(it, style = MokuText.meta, color = colors.textFaint, maxLines = 2) }
-                Box(Modifier.padding(top = MokuSpacing.Sp1)) { ActionChip("Retry", icon = R.drawable.ph_arrow_clockwise_light, accent = true) { attempt++ } }
+                Box(Modifier.padding(top = MokuSpacing.Sp1)) { ActionChip("Retry", icon = R.drawable.ph_arrow_clockwise, accent = true) { attempt++ } }
             }
             else -> Column(
                 placeholder,

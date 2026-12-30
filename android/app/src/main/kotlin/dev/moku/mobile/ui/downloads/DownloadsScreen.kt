@@ -1,5 +1,6 @@
 package dev.moku.mobile.ui.downloads
 
+import dev.moku.mobile.ui.components.MokuEmptyState
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
@@ -162,7 +163,7 @@ fun DownloadsScreen(onOpenMedia: (String, String) -> Unit = { _, _ -> }) {
 
     SettingsPage("Downloads", trailing = {
         if (current != Tab.SERVER) {
-            MokuHeaderAction(R.drawable.ph_arrow_clockwise_light, "Retry failed", active = failed.isNotEmpty()) {
+            MokuHeaderAction(R.drawable.ph_arrow_clockwise, "Retry failed", active = failed.isNotEmpty()) {
                 if (failed.isEmpty()) {
                     MokuToast.show("Nothing failed")
                 } else scope.launch {
@@ -170,7 +171,7 @@ fun DownloadsScreen(onOpenMedia: (String, String) -> Unit = { _, _ -> }) {
                     reload++
                 }
             }
-            MokuHeaderAction(R.drawable.ph_x_light, "Cancel queue", active = confirmCancel) {
+            MokuHeaderAction(R.drawable.ph_x, "Cancel queue", active = confirmCancel) {
                 when {
                     pending.isEmpty() -> MokuToast.show("The queue is empty")
                     !confirmCancel -> {
@@ -218,7 +219,7 @@ fun DownloadsScreen(onOpenMedia: (String, String) -> Unit = { _, _ -> }) {
                                         }
                                         else -> Unit
                                     }
-                                    IconButton(R.drawable.ph_x_light, "Cancel") { remove(listOf(e)) }
+                                    IconButton(R.drawable.ph_x, "Cancel") { remove(listOf(e)) }
                                 }
                             },
                         )
@@ -239,8 +240,8 @@ fun DownloadsScreen(onOpenMedia: (String, String) -> Unit = { _, _ -> }) {
                             ) { expanded = if (open) null else s.key }
                             if (open) {
                                 Row(Modifier.fillMaxWidth().padding(start = 60.dp, end = MokuSpacing.Sp3, bottom = MokuSpacing.Sp2), horizontalArrangement = Arrangement.spacedBy(MokuSpacing.Sp2)) {
-                                    ActionChip("Open", icon = R.drawable.ph_book_open_light) { onOpenMedia(s.key.first, s.key.second) }
-                                    ActionChip("Delete all", icon = R.drawable.ph_trash_light, danger = true) { remove(s.entries) }
+                                    ActionChip("Open", icon = R.drawable.ph_book_open) { onOpenMedia(s.key.first, s.key.second) }
+                                    ActionChip("Delete all", icon = R.drawable.ph_trash, danger = true) { remove(s.entries) }
                                 }
                                 s.entries.sortedBy { e -> s.info?.units?.indexOfFirst { it.id == e.unitId } ?: 0 }.forEach { e ->
                                     Row(
@@ -249,7 +250,7 @@ fun DownloadsScreen(onOpenMedia: (String, String) -> Unit = { _, _ -> }) {
                                     ) {
                                         Text(unitName(s.info, e.unitId), style = MokuText.sub, color = colors.textSecondary, modifier = Modifier.weight(1f), maxLines = 1)
                                         Text(formatBytes(e.bytes), style = MokuText.meta, color = colors.textFaint)
-                                        IconButton(R.drawable.ph_trash_light, "Delete") { remove(listOf(e)) }
+                                        IconButton(R.drawable.ph_trash, "Delete") { remove(listOf(e)) }
                                     }
                                 }
                             }
@@ -277,7 +278,7 @@ private fun androidx.compose.foundation.lazy.LazyListScope.serverTab(
                         "Server downloads",
                         checked = d.running,
                         onCheckedChange = { on -> act { ServerDownloads.setRunning(on) } },
-                        icon = R.drawable.ph_hard_drives_light,
+                        icon = R.drawable.ph_hard_drives,
                         subtitle = listOfNotNull(
                             if (d.running) "Running" else "Paused",
                             d.downloading.takeIf { it > 0 }?.let { "$it downloading" },
@@ -306,7 +307,7 @@ private fun androidx.compose.foundation.lazy.LazyListScope.serverTab(
                                 trailing = {
                                     Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(MokuSpacing.Sp1)) {
                                         if (d.status == "FAILED") ActionChip("Retry", accent = true) { act { ServerDownloads.retry(d.mediaId, d.chapterId) } }
-                                        IconButton(R.drawable.ph_x_light, "Cancel") { act { ServerDownloads.delete(d.mediaId, listOf(d.chapterId)) } }
+                                        IconButton(R.drawable.ph_x, "Cancel") { act { ServerDownloads.delete(d.mediaId, listOf(d.chapterId)) } }
                                     }
                                 },
                             )
@@ -317,7 +318,7 @@ private fun androidx.compose.foundation.lazy.LazyListScope.serverTab(
             if (state.queue.any { it.status == "DONE" || it.status == "FAILED" }) {
                 item {
                     Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.End) {
-                        ActionChip("Clear finished", icon = R.drawable.ph_checks_light) { act { ServerDownloads.clearFinished() } }
+                        ActionChip("Clear finished", icon = R.drawable.ph_checks) { act { ServerDownloads.clearFinished() } }
                     }
                 }
             }
@@ -357,16 +358,7 @@ private fun IconButton(icon: Int, label: String, onClick: () -> Unit) {
 
 @Composable
 private fun Empty(title: String, body: String) {
-    val colors = MokuTheme.colors
-    Column(
-        Modifier.fillMaxWidth().padding(vertical = MokuSpacing.Sp10),
-        horizontalAlignment = Alignment.CenterHorizontally,
-        verticalArrangement = Arrangement.spacedBy(MokuSpacing.Sp2),
-    ) {
-        Icon(painterResource(R.drawable.ph_download_simple_light), contentDescription = null, tint = colors.textFaint, modifier = Modifier.size(28.dp))
-        Text(title, style = MokuText.body, color = colors.textMuted)
-        Text(body, style = MokuText.meta, color = colors.textFaint)
-    }
+    MokuEmptyState(R.drawable.ph_download_simple, title, body, Modifier.fillMaxWidth().padding(vertical = MokuSpacing.Sp10))
 }
 
 private fun formatBytes(bytes: Long): String {

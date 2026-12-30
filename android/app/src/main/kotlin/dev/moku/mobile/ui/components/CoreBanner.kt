@@ -56,7 +56,7 @@ fun CoreUnavailableBanner(visible: Boolean, reason: String?, onRetry: () -> Unit
             verticalAlignment = Alignment.CenterVertically,
             horizontalArrangement = Arrangement.spacedBy(MokuSpacing.Sp2),
         ) {
-            Icon(painterResource(R.drawable.ph_warning_circle_light), null, tint = Warning, modifier = Modifier.size(20.dp))
+            Icon(painterResource(R.drawable.ph_warning_circle), null, tint = Warning, modifier = Modifier.size(20.dp))
             Column(Modifier.weight(1f)) {
                 Text("Moku's library service didn't start", style = MokuText.sub, color = colors.textPrimary, maxLines = 1, overflow = TextOverflow.Ellipsis)
                 Text(reason ?: "Your library can't load right now", style = MokuText.meta, color = colors.textMuted, maxLines = 2, overflow = TextOverflow.Ellipsis)

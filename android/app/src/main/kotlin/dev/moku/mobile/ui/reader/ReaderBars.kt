@@ -203,7 +203,6 @@ private fun Tooltip(text: String, centerPx: Float, widthPx: Float) {
                 .offset { IntOffset(x.roundToInt(), with(density) { -22.dp.roundToPx() }) }
                 .clip(RoundedCornerShape(MokuRadius.Sm))
                 .background(colors.bgRaised)
-                .border(1.dp, colors.borderBase, RoundedCornerShape(MokuRadius.Sm))
                 .padding(horizontal = 6.dp, vertical = 2.dp),
         )
     }

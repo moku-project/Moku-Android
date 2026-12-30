@@ -32,7 +32,7 @@ data class HomeState(
     val seriesStarted: Int = 0,
     // Week-major, Sunday first, ending with the current week; -1 marks days after today.
     val heatmap: List<Int> = emptyList(),
-    val upNext: ContinueReadingItem? = null,
+    val recentlyAdded: List<LibraryMediaEntity> = emptyList(),
 )
 
 object HomeDataLoader {
@@ -57,13 +57,7 @@ object HomeDataLoader {
             val thisWeekCount = completed.count { it.updatedAt >= sevenDaysAgo }
             val readTimeSeconds = completed.sumOf { (it.durationSeconds ?: 0.0).toLong() }
 
-            val upNextMedia = library
-                .filter { it.lastViewedAt != null }
-                .sortedByDescending { it.lastViewedAt }
-                // The most recent title is already the Continue reading card.
-                .drop(1)
-                .firstOrNull { media -> allProgress.any { it.originId == media.originId && it.mediaId == media.mediaId && !it.completed } }
-            val upNext = upNextMedia?.let { toContinueReadingItem(it, allProgress) }
+            val recentlyAdded = library.filter { it.lastViewedAt == null }.sortedByDescending { it.addedAt }.take(12)
 
             val local = HomeState(
                 loading = false,
@@ -74,7 +68,7 @@ object HomeDataLoader {
                 chaptersThisWeek = thisWeekCount,
                 seriesStarted = library.count { it.lastViewedAt != null },
                 heatmap = heatmap(allProgress.groupingBy { DAY_FORMAT.format(it.updatedAt) }.eachCount()),
-                upNext = upNext,
+                recentlyAdded = recentlyAdded,
             )
             // Tsunagu tracks real reading time and syncs it; progress records alone can't.
             runCatching { withStats(context, local) }.getOrDefault(local)

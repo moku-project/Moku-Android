@@ -55,9 +55,9 @@ object MokuMotion {
     val EmphasizedDecelerate = CubicBezierEasing(0.05f, 0.7f, 0.1f, 1f)
     val EmphasizedAccelerate = CubicBezierEasing(0.3f, 0f, 0.8f, 0.15f)
 
-    fun <T> enter(ms: Int = 380, delay: Int = 0): FiniteAnimationSpec<T> = tween(ms, delay, EmphasizedDecelerate)
-    fun <T> exit(ms: Int = 200): FiniteAnimationSpec<T> = tween(ms, easing = EmphasizedAccelerate)
-    fun <T> move(ms: Int = 340): FiniteAnimationSpec<T> = tween(ms, easing = Emphasized)
+    fun <T> enter(ms: Int = 240, delay: Int = 0): FiniteAnimationSpec<T> = tween(ms, delay, EmphasizedDecelerate)
+    fun <T> exit(ms: Int = 140): FiniteAnimationSpec<T> = tween(ms, easing = EmphasizedAccelerate)
+    fun <T> move(ms: Int = 220): FiniteAnimationSpec<T> = tween(ms, easing = Emphasized)
     fun <T> snappy(): FiniteAnimationSpec<T> = spring(dampingRatio = 0.82f, stiffness = Spring.StiffnessMediumLow)
     fun <T> bouncy(): FiniteAnimationSpec<T> = spring(dampingRatio = 0.6f, stiffness = 520f)
 
@@ -69,12 +69,12 @@ object MokuMotion {
     }
 
     fun push(): ContentTransform =
-        (slideInHorizontally(move(360)) { it } + fadeIn(enter(200)))
-            .togetherWith(slideOutHorizontally(move(360)) { -it / 5 } + fadeOut(exit(300)))
+        (slideInHorizontally(move(280)) { it } + fadeIn(enter(160)))
+            .togetherWith(slideOutHorizontally(move(280)) { -it / 5 } + fadeOut(exit(220)))
 
     fun pop(): ContentTransform =
-        (slideInHorizontally(move(320)) { -it / 5 } + fadeIn(enter(240)))
-            .togetherWith(slideOutHorizontally(move(320)) { it } + fadeOut(exit(260)))
+        (slideInHorizontally(move(260)) { -it / 5 } + fadeIn(enter(180)))
+            .togetherWith(slideOutHorizontally(move(260)) { it } + fadeOut(exit(200)))
 
     fun zoom(): ContentTransform =
         (scaleIn(enter(340), initialScale = 0.94f) + fadeIn(enter(240)))

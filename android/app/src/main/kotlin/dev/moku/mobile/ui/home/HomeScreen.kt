@@ -1,5 +1,13 @@
 package dev.moku.mobile.ui.home
 
+import androidx.compose.foundation.shape.CircleShape
+import androidx.compose.ui.unit.sp
+import dev.moku.mobile.ui.components.MokuButton
+import dev.moku.mobile.ui.components.MokuCard
+import dev.moku.mobile.ui.components.MokuSectionHeader
+import dev.moku.mobile.ui.components.MediaPosterCard
+import androidx.compose.foundation.lazy.LazyRow
+import androidx.compose.foundation.lazy.items
 import dev.moku.mobile.backend.MediaContentType
 import dev.moku.mobile.ui.components.rememberReselectListState
 import dev.moku.mobile.ui.components.pressable
@@ -63,7 +71,6 @@ import dev.moku.mobile.ui.theme.MokuText
 import dev.moku.mobile.ui.theme.MokuTheme
 
 private val Streak = Color(0xFFFB923C)
-private const val SHOWN_WEEKS = 18
 
 @Composable
 fun HomeScreen(
@@ -87,9 +94,9 @@ fun HomeScreen(
         MokuTopBar(
             title = "Home",
             trailing = {
-                MokuHeaderAction(R.drawable.ph_clock_light, "Recent", onClick = onOpenRecent)
-                MokuHeaderAction(R.drawable.ph_magnifying_glass_light, "Search", onClick = onSearchClick)
-                MokuHeaderAction(R.drawable.ph_puzzle_piece_light, "Extensions", onClick = onExtensionsClick)
+                MokuHeaderAction(R.drawable.ph_clock, "Recent", onClick = onOpenRecent)
+                MokuHeaderAction(R.drawable.ph_magnifying_glass, "Search", onClick = onSearchClick)
+                MokuHeaderAction(R.drawable.ph_puzzle_piece, "Extensions", onClick = onExtensionsClick)
             },
         )
 
@@ -99,8 +106,8 @@ fun HomeScreen(
                 verticalArrangement = Arrangement.spacedBy(MokuSpacing.Sp3, Alignment.CenterVertically),
                 horizontalAlignment = Alignment.CenterHorizontally,
             ) {
-                Text(state.error!!, style = MokuText.sub, color = colors.textFaint)
-                OutlineAction("Retry") { reloadToken++ }
+                Text(state.error!!, style = MokuText.sub, color = colors.textMuted)
+                MokuButton("Retry") { reloadToken++ }
             }
             return@Column
         }
@@ -108,30 +115,45 @@ fun HomeScreen(
         LazyColumn(
             modifier = Modifier.fillMaxSize(),
             state = rememberReselectListState(),
-            contentPadding = PaddingValues(start = MokuSpacing.Sp4, end = MokuSpacing.Sp4, top = MokuSpacing.Sp1, bottom = MokuSpacing.Sp6),
-            verticalArrangement = Arrangement.spacedBy(MokuSpacing.Sp5),
+            contentPadding = PaddingValues(top = MokuSpacing.Sp1, bottom = MokuSpacing.Sp6),
+            verticalArrangement = Arrangement.spacedBy(28.dp),
         ) {
-            item {
-                val featured = state.continueReading.firstOrNull()
-                if (featured != null) ContinueCard(featured, onOpenMedia) else WelcomeCard(onSearchClick, onExtensionsClick)
+            val featured = state.continueReading.firstOrNull()
+            if (featured == null && state.totalChapters == 0 && state.recentlyAdded.isEmpty()) {
+                item { WelcomeCard(onSearchClick, onExtensionsClick, Modifier.padding(horizontal = MokuSpacing.Sp4)) }
+                return@LazyColumn
             }
-            item { Section("Your stats", R.drawable.ph_trend_up_bold) { StatsStrip(state) } }
             item {
-                val shown = state.heatmap.takeLast(SHOWN_WEEKS * 7)
-                val total = shown.sumOf { it.coerceAtLeast(0) }
-                Section("Activity", R.drawable.ph_clock_bold, trailing = "$total in $SHOWN_WEEKS weeks") { Heatmap(shown) }
+                Column(Modifier.padding(horizontal = MokuSpacing.Sp4), verticalArrangement = Arrangement.spacedBy(MokuSpacing.Sp3)) {
+                    if (featured != null) ContinueCard(featured, onOpenMedia)
+                    StatsStrip(state)
+                }
             }
-            item { Section("Up next") { UpNext(state.upNext, onSearchClick, onOpenMedia) } }
-            val recent = state.continueReading.drop(1).filter { it.media != state.upNext?.media }.take(5)
-            if (recent.isNotEmpty()) {
+            val more = state.continueReading.drop(1)
+            if (more.isNotEmpty()) {
                 item {
-                    Section("Recent") {
-                        Card(padding = PaddingValues(horizontal = MokuSpacing.Sp3, vertical = MokuSpacing.Sp1)) {
-                            recent.forEachIndexed { index, item ->
-                                if (index > 0) Divider()
-                                MediaRow(item, onOpenMedia)
-                            }
+                    Shelf("Jump back in", more, key = { "${it.media.originId}/${it.media.mediaId}" }, trailing = "See all", onTrailing = onOpenRecent) { item ->
+                        MediaPosterCard(item.media.title, item.media.thumbnailUrl, null, Modifier.width(112.dp), progress = item.progress.takeIf { it > 0f }) {
+                            onOpenMedia(item.media.originId, item.media.mediaId)
                         }
+                    }
+                }
+            }
+            if (state.recentlyAdded.isNotEmpty()) {
+                item {
+                    Shelf("Added recently", state.recentlyAdded, key = { "${it.originId}/${it.mediaId}" }) { media ->
+                        MediaPosterCard(media.title, media.thumbnailUrl, null, Modifier.width(112.dp)) { onOpenMedia(media.originId, media.mediaId) }
+                    }
+                }
+            }
+            val chapters = state.heatmap.sumOf { it.coerceAtLeast(0) }
+            if (chapters > 0) {
+                item {
+                    Column(Modifier.padding(horizontal = MokuSpacing.Sp4), verticalArrangement = Arrangement.spacedBy(MokuSpacing.Sp3)) {
+                        MokuSectionHeader("Activity", trailing = {
+                            Text("$chapters ${if (chapters == 1) "chapter" else "chapters"} in $HEATMAP_WEEKS weeks", style = MokuText.sub, color = MokuTheme.colors.textMuted)
+                        })
+                        Heatmap(state.heatmap)
                     }
                 }
             }
@@ -140,65 +162,62 @@ fun HomeScreen(
 }
 
 @Composable
-private fun Section(title: String, @DrawableRes icon: Int? = null, trailing: String? = null, content: @Composable () -> Unit) {
-    Column(verticalArrangement = Arrangement.spacedBy(MokuSpacing.Sp2)) {
-        Row(Modifier.fillMaxWidth().padding(horizontal = 2.dp), verticalAlignment = Alignment.CenterVertically) {
-            MokuSectionLabel(title, Modifier.weight(1f), icon = icon)
-            if (trailing != null) Text(trailing, style = MokuText.label, color = MokuTheme.colors.textFaint)
+private fun <T> Shelf(
+    title: String,
+    items: List<T>,
+    key: (T) -> Any,
+    trailing: String? = null,
+    onTrailing: () -> Unit = {},
+    card: @Composable (T) -> Unit,
+) {
+    Column(verticalArrangement = Arrangement.spacedBy(MokuSpacing.Sp3)) {
+        MokuSectionHeader(
+            title,
+            Modifier.padding(horizontal = MokuSpacing.Sp4),
+            trailing = trailing?.let {
+                {
+                    Text(
+                        it,
+                        style = MokuText.sub,
+                        color = MokuTheme.colors.textMuted,
+                        modifier = Modifier.clip(CircleShape).clickable(onClick = onTrailing).padding(horizontal = MokuSpacing.Sp2, vertical = MokuSpacing.Sp1),
+                    )
+                }
+            },
+        )
+        LazyRow(
+            contentPadding = PaddingValues(horizontal = MokuSpacing.Sp4),
+            horizontalArrangement = Arrangement.spacedBy(MokuSpacing.Sp3),
+        ) {
+            items(items, key = key) { card(it) }
         }
-        content()
     }
 }
 
 @Composable
-private fun Card(
-    modifier: Modifier = Modifier,
-    padding: PaddingValues = PaddingValues(MokuSpacing.Sp4),
-    content: @Composable ColumnScope.() -> Unit,
-) {
+private fun ContinueCard(item: ContinueReadingItem, onOpenMedia: (String, String) -> Unit, modifier: Modifier = Modifier) {
     val colors = MokuTheme.colors
-    val shape = RoundedCornerShape(MokuRadius.Xl)
-    Column(
-        modifier = modifier
-            .fillMaxWidth()
-            .clip(shape)
-            .background(colors.bgSurface)
-            .border(1.dp, colors.borderDim, shape)
-            .padding(padding),
-        content = content,
-    )
-}
-
-@Composable
-private fun Divider() {
-    Box(Modifier.fillMaxWidth().height(1.dp).background(MokuTheme.colors.borderDim))
-}
-
-@Composable
-private fun ContinueCard(item: ContinueReadingItem, onOpenMedia: (String, String) -> Unit) {
-    val colors = MokuTheme.colors
-    val shape = RoundedCornerShape(MokuRadius.Xl)
+    val shape = RoundedCornerShape(MokuRadius.Card)
     val open = { onOpenMedia(item.media.originId, item.media.mediaId) }
     Box(
-        modifier = Modifier
+        modifier = modifier
             .fillMaxWidth()
-            .height(172.dp)
+            .height(200.dp)
             .pressable(shape, onClick = open)
-            .background(colors.bgSurface)
-            .border(1.dp, colors.borderDim, shape),
+            .background(colors.bgRaised),
     ) {
         if (item.media.thumbnailUrl != null) {
             AsyncImage(
                 model = item.media.thumbnailUrl,
                 contentDescription = null,
-                modifier = Modifier.fillMaxSize().blur(28.dp).alpha(0.45f),
+                modifier = Modifier.fillMaxSize().blur(40.dp).alpha(0.8f),
                 contentScale = ContentScale.Crop,
             )
         }
-        Box(Modifier.fillMaxSize().background(Brush.horizontalGradient(listOf(colors.bgVoid.copy(alpha = 0.35f), colors.bgVoid.copy(alpha = 0.85f)))))
-        Row(Modifier.fillMaxSize().padding(MokuSpacing.Sp3), horizontalArrangement = Arrangement.spacedBy(MokuSpacing.Sp4)) {
+        Box(Modifier.fillMaxSize().background(Brush.horizontalGradient(listOf(colors.bgVoid.copy(alpha = 0.1f), colors.bgVoid.copy(alpha = 0.7f)))))
+        Row(Modifier.fillMaxSize().padding(14.dp), horizontalArrangement = Arrangement.spacedBy(MokuSpacing.Sp4)) {
             Box(
-                Modifier.fillMaxHeight().aspectRatio(2f / 3f).clip(RoundedCornerShape(MokuRadius.Lg)).background(colors.bgOverlay),
+                Modifier.fillMaxHeight().aspectRatio(2f / 3f).clip(RoundedCornerShape(MokuRadius.Cover)).background(colors.bgOverlay),
             ) {
                 if (item.media.thumbnailUrl != null) {
                     AsyncImage(
@@ -212,45 +231,29 @@ private fun ContinueCard(item: ContinueReadingItem, onOpenMedia: (String, String
             Column(Modifier.weight(1f).fillMaxHeight().padding(vertical = MokuSpacing.Sp1), verticalArrangement = Arrangement.spacedBy(MokuSpacing.Sp1)) {
                 MokuSectionLabel(if (item.media.contentType == MediaContentType.ANIME) "Continue watching" else "Continue reading")
                 Text(item.media.title, style = MokuText.heading, color = colors.textPrimary, maxLines = 2, overflow = TextOverflow.Ellipsis)
-                Text(item.unitLabel, style = MokuText.meta, color = colors.textMuted)
+                Text(item.unitLabel, style = MokuText.sub, color = colors.textSecondary)
                 Spacer(Modifier.weight(1f))
                 ProgressBar(item.progress)
                 Spacer(Modifier.height(MokuSpacing.Sp2))
-                AccentAction("Resume", R.drawable.ph_play_fill, open)
+                MokuButton(if (item.progress > 0f) "Resume" else "Start", icon = R.drawable.ph_play_fill, primary = true, onClick = open)
             }
         }
     }
 }
 
 @Composable
-private fun WelcomeCard(onSearchClick: () -> Unit, onExtensionsClick: () -> Unit) {
+private fun WelcomeCard(onSearchClick: () -> Unit, onExtensionsClick: () -> Unit, modifier: Modifier = Modifier) {
     val colors = MokuTheme.colors
-    val shape = RoundedCornerShape(MokuRadius.Xl)
-    Column(
-        modifier = Modifier
-            .fillMaxWidth()
-            .clip(shape)
-            .background(colors.bgSurface)
-            .background(Brush.linearGradient(listOf(colors.accentMuted, Color.Transparent)))
-            .border(1.dp, colors.borderDim, shape)
-            .padding(MokuSpacing.Sp4),
-        verticalArrangement = Arrangement.spacedBy(MokuSpacing.Sp4),
-    ) {
-        Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(MokuSpacing.Sp3)) {
-            Box(
-                Modifier.size(44.dp).clip(RoundedCornerShape(MokuRadius.Lg)).background(colors.accentMuted).border(1.dp, colors.accentDim, RoundedCornerShape(MokuRadius.Lg)),
-                contentAlignment = Alignment.Center,
-            ) {
-                Icon(painterResource(R.drawable.ph_book_open_light), contentDescription = null, tint = colors.accentFg, modifier = Modifier.size(22.dp))
-            }
-            Column(verticalArrangement = Arrangement.spacedBy(3.dp)) {
-                Text("Start your library", style = MokuText.heading, color = colors.textPrimary)
-                Text("Add a source, then pick something to read or watch", style = MokuText.meta, color = colors.textMuted)
-            }
-        }
+    MokuCard(modifier, padding = PaddingValues(MokuSpacing.Sp5)) {
+        Icon(painterResource(R.drawable.ph_books), contentDescription = null, tint = colors.accent, modifier = Modifier.size(32.dp))
+        Spacer(Modifier.height(MokuSpacing.Sp4))
+        Text("Start your library", style = MokuText.display.copy(fontSize = 24.sp, lineHeight = 30.sp), color = colors.textPrimary)
+        Spacer(Modifier.height(6.dp))
+        Text("Add a source, then pick something to read or watch.", style = MokuText.input, color = colors.textMuted)
+        Spacer(Modifier.height(MokuSpacing.Sp5))
         Row(horizontalArrangement = Arrangement.spacedBy(MokuSpacing.Sp2)) {
-            AccentAction("Browse", R.drawable.ph_magnifying_glass_light, onSearchClick, Modifier.weight(1f))
-            OutlineAction("Extensions", Modifier.weight(1f), R.drawable.ph_puzzle_piece_light, onExtensionsClick)
+            MokuButton("Browse", Modifier.weight(1f), icon = R.drawable.ph_magnifying_glass, primary = true, onClick = onSearchClick)
+            MokuButton("Extensions", Modifier.weight(1f), icon = R.drawable.ph_puzzle_piece, onClick = onExtensionsClick)
         }
     }
 }
@@ -258,84 +261,36 @@ private fun WelcomeCard(onSearchClick: () -> Unit, onExtensionsClick: () -> Unit
 @Composable
 private fun ProgressBar(progress: Float) {
     val colors = MokuTheme.colors
-    Box(Modifier.fillMaxWidth().height(3.dp).clip(RoundedCornerShape(MokuRadius.Sm)).background(colors.borderBase)) {
+    Box(Modifier.fillMaxWidth().height(4.dp).clip(CircleShape).background(colors.textPrimary.copy(alpha = 0.12f))) {
         Box(Modifier.fillMaxWidth(progress.coerceIn(0f, 1f)).fillMaxHeight().background(colors.accent))
     }
 }
 
-@Composable
-private fun AccentAction(text: String, @DrawableRes icon: Int, onClick: () -> Unit, modifier: Modifier = Modifier) {
-    val colors = MokuTheme.colors
-    val shape = RoundedCornerShape(MokuRadius.Md)
-    Row(
-        modifier = modifier
-            .height(36.dp)
-            .pressable(shape, onClick = onClick)
-            .background(colors.accentMuted)
-            .border(1.dp, colors.accentDim, shape)
-            .padding(horizontal = 14.dp),
-        verticalAlignment = Alignment.CenterVertically,
-        horizontalArrangement = Arrangement.spacedBy(6.dp, Alignment.CenterHorizontally),
-    ) {
-        Icon(painterResource(icon), contentDescription = null, tint = colors.accentFg, modifier = Modifier.size(14.dp))
-        Text(text, style = MokuText.meta, color = colors.accentFg)
-    }
-}
 
-@Composable
-private fun OutlineAction(text: String, modifier: Modifier = Modifier, @DrawableRes icon: Int? = null, onClick: () -> Unit) {
-    val colors = MokuTheme.colors
-    val shape = RoundedCornerShape(MokuRadius.Md)
-    Row(
-        modifier = modifier
-            .height(36.dp)
-            .pressable(shape, onClick = onClick)
-            .background(colors.bgRaised)
-            .border(1.dp, colors.borderDim, shape)
-            .padding(horizontal = 14.dp),
-        verticalAlignment = Alignment.CenterVertically,
-        horizontalArrangement = Arrangement.spacedBy(6.dp, Alignment.CenterHorizontally),
-    ) {
-        if (icon != null) Icon(painterResource(icon), contentDescription = null, tint = colors.textMuted, modifier = Modifier.size(14.dp))
-        Text(text, style = MokuText.meta, color = colors.textMuted)
-    }
-}
 
 @Composable
 private fun StatsStrip(state: HomeState) {
-    val colors = MokuTheme.colors
-    Card(padding = PaddingValues(vertical = MokuSpacing.Sp3)) {
-        Row(Modifier.fillMaxWidth().height(IntrinsicSize.Min)) {
-            Stat(R.drawable.ph_fire_fill, "${state.streakDays}d", "Streak", Streak, Modifier.weight(1f))
-            VDivider()
-            Stat(R.drawable.ph_book_open_light, "${state.totalChapters}", "Chapters", colors.textFaint, Modifier.weight(1f))
-            VDivider()
-            Stat(R.drawable.ph_clock_light, formatDuration(state.readTimeSeconds), "Read time", colors.textFaint, Modifier.weight(1f))
-            VDivider()
-            Stat(R.drawable.ph_calendar_blank_light, "${state.chaptersThisWeek}", "This week", colors.textFaint, Modifier.weight(1f))
+    MokuCard(padding = PaddingValues(vertical = MokuSpacing.Sp4)) {
+        Row(Modifier.fillMaxWidth().height(IntrinsicSize.Min), verticalAlignment = Alignment.CenterVertically) {
+            Stat("${state.streakDays}", "Day streak", Modifier.weight(1f), icon = R.drawable.ph_fire_fill.takeIf { state.streakDays > 0 })
+            StatDivider()
+            Stat("${state.chaptersThisWeek}", "This week", Modifier.weight(1f))
+            StatDivider()
+            Stat(formatDuration(state.readTimeSeconds), "Read time", Modifier.weight(1f))
+            StatDivider()
+            Stat("${state.seriesStarted}", "Titles", Modifier.weight(1f))
         }
     }
 }
 
 @Composable
-private fun VDivider() {
-    Box(Modifier.width(1.dp).fillMaxHeight().padding(vertical = MokuSpacing.Sp1).background(MokuTheme.colors.borderDim))
-}
-
-@Composable
-private fun Stat(@DrawableRes icon: Int, value: String, label: String, tint: Color, modifier: Modifier = Modifier) {
-    val colors = MokuTheme.colors
-    Column(modifier, horizontalAlignment = Alignment.CenterHorizontally, verticalArrangement = Arrangement.spacedBy(MokuSpacing.Sp1)) {
-        Icon(painterResource(icon), contentDescription = null, tint = tint, modifier = Modifier.size(16.dp))
-        Text(value, style = MokuText.value, color = colors.textPrimary, maxLines = 1)
-        Text(label, style = MokuText.label, color = colors.textFaint, maxLines = 1)
-    }
+private fun StatDivider() {
+    Box(Modifier.width(1.dp).fillMaxHeight(0.7f).background(MokuTheme.colors.textPrimary.copy(alpha = 0.08f)))
 }
 
 @Composable
 private fun Heatmap(days: List<Int>) {
-    val colors = MokuTheme.colors
-    Card(padding = PaddingValues(MokuSpacing.Sp3)) {
+    MokuCard(padding = PaddingValues(MokuSpacing.Sp4)) {
         BoxWithConstraints(Modifier.fillMaxWidth()) {
             val weeks = days.chunked(7)
             val gap = 3.dp
@@ -349,76 +304,33 @@ private fun Heatmap(days: List<Int>) {
                 }
             }
         }
-        Spacer(Modifier.height(MokuSpacing.Sp2))
-        Row(
-            Modifier.fillMaxWidth(),
-            horizontalArrangement = Arrangement.spacedBy(4.dp, Alignment.End),
-            verticalAlignment = Alignment.CenterVertically,
-        ) {
-            Text("Less", style = MokuText.label, color = colors.textFaint)
-            listOf(0, 1, 2, 4, 7).forEach { HeatCell(it, Modifier.size(9.dp)) }
-            Text("More", style = MokuText.label, color = colors.textFaint)
+    }
+}
+
+@Composable
+private fun Stat(value: String, label: String, modifier: Modifier = Modifier, @DrawableRes icon: Int? = null) {
+    val colors = MokuTheme.colors
+    Column(modifier, horizontalAlignment = Alignment.CenterHorizontally, verticalArrangement = Arrangement.spacedBy(2.dp)) {
+        Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(4.dp)) {
+            if (icon != null) Icon(painterResource(icon), contentDescription = null, tint = Streak, modifier = Modifier.size(16.dp))
+            Text(value, style = MokuText.section.copy(fontSize = 20.sp), color = colors.textPrimary, maxLines = 1)
         }
+        Text(label, style = MokuText.meta, color = colors.textMuted, maxLines = 1)
     }
 }
 
 @Composable
 private fun HeatCell(count: Int, modifier: Modifier) {
     val colors = MokuTheme.colors
-    val shape = RoundedCornerShape(2.dp)
-    val (fill, edge, alpha) = when {
-        count < 0 -> Triple(Color.Transparent, Color.Transparent, 1f)
-        count == 0 -> Triple(colors.bgSubtle, colors.borderDim, 1f)
-        count == 1 -> Triple(colors.accentMuted, colors.accentDim, 1f)
-        count <= 3 -> Triple(colors.accentDim, colors.accent, 0.7f)
-        count <= 6 -> Triple(colors.accent, colors.accentBright, 0.85f)
-        else -> Triple(colors.accentBright, colors.accentFg, 1f)
+    val fill = when {
+        count < 0 -> Color.Transparent
+        count == 0 -> colors.textPrimary.copy(alpha = 0.05f)
+        count == 1 -> colors.accentDim
+        count <= 3 -> colors.accent.copy(alpha = 0.6f)
+        count <= 6 -> colors.accent
+        else -> colors.accentBright
     }
-    Box(modifier.alpha(alpha).clip(shape).background(fill).border(1.dp, edge, shape))
-}
-
-@Composable
-private fun UpNext(item: ContinueReadingItem?, onSearchClick: () -> Unit, onOpenMedia: (String, String) -> Unit) {
-    val colors = MokuTheme.colors
-    if (item == null) {
-        Card(padding = PaddingValues(horizontal = MokuSpacing.Sp4, vertical = MokuSpacing.Sp3)) {
-            Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(MokuSpacing.Sp3)) {
-                Text("Nothing queued yet", style = MokuText.sub, color = colors.textFaint, modifier = Modifier.weight(1f))
-                OutlineAction("Find something", onClick = onSearchClick)
-            }
-        }
-    } else {
-        Card(padding = PaddingValues(horizontal = MokuSpacing.Sp3, vertical = MokuSpacing.Sp1)) { MediaRow(item, onOpenMedia) }
-    }
-}
-
-@Composable
-private fun MediaRow(item: ContinueReadingItem, onOpenMedia: (String, String) -> Unit) {
-    val colors = MokuTheme.colors
-    Row(
-        modifier = Modifier
-            .fillMaxWidth()
-            .clickable { onOpenMedia(item.media.originId, item.media.mediaId) }
-            .padding(vertical = MokuSpacing.Sp2),
-        verticalAlignment = Alignment.CenterVertically,
-        horizontalArrangement = Arrangement.spacedBy(MokuSpacing.Sp3),
-    ) {
-        Box(Modifier.size(width = 36.dp, height = 52.dp).clip(RoundedCornerShape(MokuRadius.Sm)).background(colors.bgOverlay)) {
-            if (item.media.thumbnailUrl != null) {
-                AsyncImage(
-                    model = item.media.thumbnailUrl,
-                    contentDescription = item.media.title,
-                    modifier = Modifier.fillMaxSize(),
-                    contentScale = ContentScale.Crop,
-                )
-            }
-        }
-        Column(Modifier.weight(1f), verticalArrangement = Arrangement.spacedBy(2.dp)) {
-            Text(item.media.title, style = MokuText.body, color = colors.textSecondary, maxLines = 1, overflow = TextOverflow.Ellipsis)
-            Text(item.unitLabel, style = MokuText.sub, color = colors.textMuted, maxLines = 1, overflow = TextOverflow.Ellipsis)
-        }
-        Icon(painterResource(R.drawable.ph_arrow_right_bold), contentDescription = null, tint = colors.accentFg, modifier = Modifier.size(14.dp))
-    }
+    Box(modifier.clip(RoundedCornerShape(2.dp)).background(fill))
 }
 
 private fun formatDuration(seconds: Long): String = when {

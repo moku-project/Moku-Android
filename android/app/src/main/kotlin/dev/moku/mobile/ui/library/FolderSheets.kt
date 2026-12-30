@@ -101,9 +101,9 @@ internal fun FolderPicker(
     Column {
         folders.forEach { folder ->
             val member = folder.id in memberOf
-            SheetRow(folder.name, selected = member, icon = R.drawable.ph_folder_simple_light) { onToggle(folder, member) }
+            SheetRow(folder.name, selected = member, icon = R.drawable.ph_folder_simple) { onToggle(folder, member) }
         }
-        NameField(placeholder = "New folder", action = "Add", icon = R.drawable.ph_folder_simple_plus_light, onSubmit = onCreate)
+        NameField(placeholder = "New folder", action = "Add", icon = R.drawable.ph_folder_simple_plus, onSubmit = onCreate)
     }
 }
 
@@ -130,7 +130,7 @@ internal fun ManageFolders(
                     NameField(
                         placeholder = "Folder name",
                         action = "Save",
-                        icon = R.drawable.ph_pencil_simple_light,
+                        icon = R.drawable.ph_pencil_simple,
                         initial = folder.name,
                         autoFocus = true,
                         onSubmit = { onRename(folder, it); editing = null },
@@ -142,12 +142,12 @@ internal fun ManageFolders(
                     verticalAlignment = Alignment.CenterVertically,
                     horizontalArrangement = Arrangement.spacedBy(MokuSpacing.Sp2),
                 ) {
-                    Icon(painterResource(R.drawable.ph_folder_simple_light), contentDescription = null, tint = colors.textMuted, modifier = Modifier.size(18.dp))
+                    Icon(painterResource(R.drawable.ph_folder_simple), contentDescription = null, tint = colors.textMuted, modifier = Modifier.size(18.dp))
                     Text(folder.name, style = MokuText.body, color = colors.textSecondary, maxLines = 1, overflow = TextOverflow.Ellipsis, modifier = Modifier.weight(1f).padding(start = MokuSpacing.Sp1))
                     Text("${counts[folder.id] ?: 0}", style = MokuText.meta, color = colors.textFaint)
                     RowIcon(R.drawable.ph_caret_up_bold, "Move up", enabled = index > 0) { onMove(folder, -1) }
                     RowIcon(R.drawable.ph_caret_down_bold, "Move down", enabled = index < folders.lastIndex) { onMove(folder, 1) }
-                    RowIcon(R.drawable.ph_pencil_simple_light, "Rename") { editing = folder.id; confirmDelete = null }
+                    RowIcon(R.drawable.ph_pencil_simple, "Rename") { editing = folder.id; confirmDelete = null }
                     if (confirmDelete == folder.id) {
                         Text(
                             "Delete",
@@ -160,11 +160,11 @@ internal fun ManageFolders(
                                 .padding(horizontal = 10.dp, vertical = 6.dp),
                         )
                     } else {
-                        RowIcon(R.drawable.ph_trash_light, "Delete folder") { confirmDelete = folder.id }
+                        RowIcon(R.drawable.ph_trash, "Delete folder") { confirmDelete = folder.id }
                     }
                 }
             }
-            NameField(placeholder = "New folder", action = "Add", icon = R.drawable.ph_folder_simple_plus_light, onSubmit = onCreate)
+            NameField(placeholder = "New folder", action = "Add", icon = R.drawable.ph_folder_simple_plus, onSubmit = onCreate)
         }
     }
 }

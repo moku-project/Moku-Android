@@ -6,7 +6,6 @@ import androidx.compose.animation.Crossfade
 import androidx.compose.animation.animateColorAsState
 import androidx.compose.animation.core.Animatable
 import androidx.compose.animation.core.animateDpAsState
-import androidx.compose.animation.core.spring
 import androidx.compose.foundation.layout.BoxWithConstraints
 import androidx.compose.foundation.layout.ExperimentalLayoutApi
 import androidx.compose.foundation.layout.FlowRow
@@ -33,7 +32,18 @@ import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.border
+import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.shape.RoundedCornerShape
+import androidx.compose.foundation.layout.RowScope
+import androidx.compose.foundation.layout.ColumnScope
+import androidx.compose.foundation.layout.PaddingValues
+import dev.moku.mobile.ui.theme.accentContrast
+import androidx.compose.foundation.layout.fillMaxHeight
+import androidx.compose.animation.AnimatedVisibility
+import androidx.compose.animation.expandHorizontally
+import androidx.compose.animation.shrinkHorizontally
+import androidx.compose.animation.fadeIn
+import androidx.compose.animation.fadeOut
 import androidx.compose.foundation.text.BasicTextField
 import androidx.compose.foundation.text.KeyboardActions
 import androidx.compose.foundation.text.KeyboardOptions
@@ -54,6 +64,7 @@ import androidx.compose.ui.text.input.ImeAction
 import androidx.compose.ui.layout.ContentScale
 import androidx.compose.ui.res.painterResource
 import androidx.compose.ui.text.style.TextOverflow
+import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.ui.unit.dp
 import coil.compose.AsyncImage
 import dev.moku.mobile.R
@@ -77,46 +88,39 @@ fun MokuIconBadge(
     onClick: (() -> Unit)? = null,
     content: @Composable () -> Unit,
 ) {
-    val shape = RoundedCornerShape(MokuRadius.Lg)
     val base = Modifier
-        .size(36.dp)
-        .let { if (onClick != null) it.pressable(shape, pressedScale = 0.9f, onClick = onClick) else it.clip(shape) }
+        .size(42.dp)
+        .let { if (onClick != null) it.pressable(CircleShape, pressedScale = 0.9f, onClick = onClick) else it.clip(CircleShape) }
         .background(background)
-        .border(1.dp, MokuTheme.colors.borderDim, shape)
     Box(modifier = base.then(modifier), contentAlignment = Alignment.Center) { content() }
 }
 
 @Composable
 fun MokuHeaderAction(@DrawableRes icon: Int, label: String, active: Boolean = false, onClick: () -> Unit) {
     val colors = MokuTheme.colors
-    Box {
-        MokuIconBadge(onClick = onClick, background = if (active) colors.accentMuted else colors.bgRaised) {
-            Icon(painterResource(icon), contentDescription = label, tint = if (active) colors.accentFg else colors.textMuted, modifier = Modifier.size(18.dp))
-        }
-        if (active) {
-            Box(Modifier.align(Alignment.TopEnd).padding(5.dp).size(6.dp).clip(RoundedCornerShape(2.dp)).background(colors.accentBright))
-        }
+    val bg by animateColorAsState(if (active) colors.textPrimary else colors.bgRaised, MokuMotion.move(), label = "action-bg")
+    val tint by animateColorAsState(if (active) colors.bgBase else colors.textSecondary, MokuMotion.move(), label = "action-tint")
+    MokuIconBadge(onClick = onClick, background = bg) {
+        Icon(painterResource(icon), contentDescription = label, tint = tint, modifier = Modifier.size(20.dp))
     }
 }
 
 @Composable
 fun MokuChip(text: String, selected: Boolean, modifier: Modifier = Modifier, count: Int? = null, onClick: () -> Unit) {
     val colors = MokuTheme.colors
-    val shape = RoundedCornerShape(MokuRadius.Md)
-    val chipBg by animateColorAsState(if (selected) colors.accentMuted else colors.bgRaised, MokuMotion.move(), label = "chip-bg")
-    val chipBorder by animateColorAsState(if (selected) colors.accentDim else colors.borderDim, MokuMotion.move(), label = "chip-border")
+    val bg by animateColorAsState(if (selected) colors.textPrimary else colors.bgRaised, MokuMotion.move(), label = "chip-bg")
+    val fg by animateColorAsState(if (selected) colors.bgBase else colors.textSecondary, MokuMotion.move(), label = "chip-fg")
     Row(
         modifier = modifier
-            .height(32.dp)
-            .pressable(shape, pressedScale = 0.94f, onClick = onClick)
-            .background(chipBg)
-            .border(1.dp, chipBorder, shape)
-            .padding(horizontal = MokuSpacing.Sp3),
+            .height(34.dp)
+            .pressable(CircleShape, pressedScale = 0.94f, onClick = onClick)
+            .background(bg)
+            .padding(horizontal = 14.dp),
         verticalAlignment = Alignment.CenterVertically,
         horizontalArrangement = Arrangement.spacedBy(6.dp),
     ) {
-        Text(text, style = MokuText.meta, color = if (selected) colors.accentFg else colors.textMuted, maxLines = 1)
-        if (count != null) Text("$count", style = MokuText.label, color = if (selected) colors.accentFg else colors.textFaint)
+        Text(text, style = MokuText.chip, color = fg, maxLines = 1)
+        if (count != null) Text("$count", style = MokuText.chip, color = fg.copy(alpha = 0.55f))
     }
 }
 
@@ -130,26 +134,24 @@ fun MokuSearchField(
     onSearch: (() -> Unit)? = null,
 ) {
     val colors = MokuTheme.colors
-    val shape = RoundedCornerShape(MokuRadius.Lg)
     Row(
         modifier = modifier
             .fillMaxWidth()
-            .height(40.dp)
-            .clip(shape)
+            .height(46.dp)
+            .clip(CircleShape)
             .background(colors.bgRaised)
-            .border(1.dp, colors.borderDim, shape)
-            .padding(horizontal = MokuSpacing.Sp3),
+            .padding(horizontal = MokuSpacing.Sp4),
         verticalAlignment = Alignment.CenterVertically,
-        horizontalArrangement = Arrangement.spacedBy(MokuSpacing.Sp2),
+        horizontalArrangement = Arrangement.spacedBy(10.dp),
     ) {
-        Icon(painterResource(R.drawable.ph_magnifying_glass_light), contentDescription = null, tint = colors.textFaint, modifier = Modifier.size(16.dp))
+        Icon(painterResource(R.drawable.ph_magnifying_glass), contentDescription = null, tint = colors.textMuted, modifier = Modifier.size(18.dp))
         Box(Modifier.weight(1f)) {
-            if (value.isEmpty()) Text(placeholder, style = MokuText.sub, color = colors.textFaint, maxLines = 1)
+            if (value.isEmpty()) Text(placeholder, style = MokuText.input, color = colors.textMuted, maxLines = 1)
             BasicTextField(
                 value = value,
                 onValueChange = onValueChange,
                 singleLine = true,
-                textStyle = MokuText.sub.copy(color = colors.textPrimary),
+                textStyle = MokuText.input.copy(color = colors.textPrimary),
                 cursorBrush = SolidColor(colors.accent),
                 keyboardOptions = KeyboardOptions(imeAction = ImeAction.Search),
                 keyboardActions = KeyboardActions(onSearch = { onSearch?.invoke() }),
@@ -158,10 +160,10 @@ fun MokuSearchField(
         }
         if (value.isNotEmpty()) {
             Icon(
-                painterResource(R.drawable.ph_x_light),
+                painterResource(R.drawable.ph_x),
                 contentDescription = "Clear",
                 tint = colors.textMuted,
-                modifier = Modifier.size(28.dp).pressable(RoundedCornerShape(MokuRadius.Sm), pressedScale = 0.85f) { onValueChange("") }.padding(6.dp),
+                modifier = Modifier.size(28.dp).pressable(CircleShape, pressedScale = 0.85f) { onValueChange("") }.padding(6.dp),
             )
         }
     }
@@ -171,18 +173,18 @@ fun MokuSearchField(
 fun MokuSectionLabel(text: String, modifier: Modifier = Modifier, @DrawableRes icon: Int? = null) {
     val colors = MokuTheme.colors
     Row(modifier = modifier, verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(MokuSpacing.Sp2)) {
-        if (icon != null) Icon(painterResource(icon), contentDescription = null, tint = colors.textFaint, modifier = Modifier.size(11.dp))
-        Text(text.uppercase(), style = MokuText.label, color = colors.textFaint)
+        if (icon != null) Icon(painterResource(icon), contentDescription = null, tint = colors.textMuted, modifier = Modifier.size(14.dp))
+        Text(text, style = MokuText.label, color = colors.textMuted)
     }
 }
 
 private val MokuDestination.icons: Pair<Int, Int>
     get() = when (this) {
-        MokuDestination.Home -> R.drawable.ph_house_light to R.drawable.ph_house_fill
-        MokuDestination.Search -> R.drawable.ph_magnifying_glass_light to R.drawable.ph_magnifying_glass_fill
-        MokuDestination.Library -> R.drawable.ph_books_light to R.drawable.ph_books_fill
-        MokuDestination.Downloads -> R.drawable.ph_download_simple_light to R.drawable.ph_download_simple_fill
-        MokuDestination.Settings -> R.drawable.ph_gear_six_light to R.drawable.ph_gear_six_fill
+        MokuDestination.Home -> R.drawable.ph_house to R.drawable.ph_house_fill
+        MokuDestination.Search -> R.drawable.ph_magnifying_glass to R.drawable.ph_magnifying_glass_fill
+        MokuDestination.Library -> R.drawable.ph_books to R.drawable.ph_books_fill
+        MokuDestination.Downloads -> R.drawable.ph_download_simple to R.drawable.ph_download_simple_fill
+        MokuDestination.Settings -> R.drawable.ph_gear_six to R.drawable.ph_gear_six_fill
     }
 
 @Composable
@@ -193,9 +195,6 @@ fun MokuBottomNav(
 ) {
     val colors = MokuTheme.colors
     val haptics = rememberHaptics()
-    val items = MokuDestination.entries
-    val shape = RoundedCornerShape(MokuRadius.Xxl)
-    val button = 44.dp
     Row(
         modifier = Modifier
             .fillMaxWidth()
@@ -204,77 +203,50 @@ fun MokuBottomNav(
         horizontalArrangement = Arrangement.spacedBy(MokuSpacing.Sp2),
         verticalAlignment = Alignment.CenterVertically,
     ) {
-        BoxWithConstraints(
+        Row(
             modifier = Modifier
                 .weight(1f)
-                .clip(shape)
+                .height(60.dp)
+                .clip(CircleShape)
                 .background(colors.bgRaised)
-                .border(1.dp, colors.borderDim, shape)
                 .padding(6.dp),
+            verticalAlignment = Alignment.CenterVertically,
         ) {
-            val step = (maxWidth - button) / (items.size - 1)
-            val target = step * current.ordinal
-            var previous by remember { mutableStateOf(current.ordinal) }
-            val forward = current.ordinal >= previous
-            SideEffect { previous = current.ordinal }
-            // The leading edge runs ahead of the trailing one so the pill stretches while it travels.
-            val fast = spring<Dp>(dampingRatio = 0.8f, stiffness = 900f)
-            val slow = spring<Dp>(dampingRatio = 0.8f, stiffness = 300f)
-            val left by animateDpAsState(target, if (forward) slow else fast, label = "nav-left")
-            val right by animateDpAsState(target + button, if (forward) fast else slow, label = "nav-right")
-            Box(
-                Modifier
-                    .offset(x = left)
-                    .size(width = right - left, height = button)
-                    .clip(RoundedCornerShape(MokuRadius.Xl))
-                    .background(colors.accentDim),
-            )
-            Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.SpaceBetween) {
-                items.forEach { dest ->
-                    NavIcon(dest.icons, dest.label, selected = current == dest, size = button) {
-                        haptics.tick()
-                        if (current == dest) onReselect(dest) else onSelect(dest)
-                    }
+            MokuDestination.entries.forEach { dest ->
+                NavItem(dest, selected = current == dest) {
+                    haptics.tick()
+                    if (current == dest) onReselect(dest) else onSelect(dest)
                 }
             }
         }
-        ContentModeButton(size = button + 12.dp, iconSize = 22.dp)
+        ContentModeButton(size = 60.dp, iconSize = 22.dp)
     }
 }
 
 @Composable
-private fun NavIcon(
-    icons: Pair<Int, Int>,
-    label: String,
-    selected: Boolean,
-    size: Dp,
-    onClick: () -> Unit,
-) {
+private fun RowScope.NavItem(dest: MokuDestination, selected: Boolean, onClick: () -> Unit) {
     val colors = MokuTheme.colors
-    val tint by animateColorAsState(if (selected) colors.accentBright else colors.textMuted, MokuMotion.move(), label = "nav-tint")
-    val pop = remember { Animatable(1f) }
-    LaunchedEffect(selected) {
-        if (selected) {
-            pop.snapTo(0.82f)
-            pop.animateTo(1f, spring(dampingRatio = 0.45f, stiffness = 600f))
-        }
-    }
-    Box(
-        modifier = Modifier
-            .size(size)
-            .pressable(RoundedCornerShape(MokuRadius.Xl), pressedScale = 0.88f, onClick = onClick),
-        contentAlignment = Alignment.Center,
+    val pad by animateDpAsState(if (selected) 18.dp else 0.dp, MokuMotion.move(), label = "nav-pad")
+    val bg by animateColorAsState(if (selected) colors.textPrimary else colors.textPrimary.copy(alpha = 0f), MokuMotion.move(), label = "nav-bg")
+    val tint by animateColorAsState(if (selected) colors.bgBase else colors.textMuted, MokuMotion.move(), label = "nav-tint")
+    Row(
+        // The open tab hugs its label so the longest one keeps its padding; the rest share what's left.
+        modifier = (if (selected) Modifier else Modifier.weight(1f))
+            .fillMaxHeight()
+            .pressable(CircleShape, pressedScale = 0.92f, onClick = onClick)
+            .background(bg)
+            .padding(horizontal = pad),
+        horizontalArrangement = Arrangement.Center,
+        verticalAlignment = Alignment.CenterVertically,
     ) {
-        Crossfade(selected, animationSpec = MokuMotion.move(220), label = "nav-icon") { on ->
-            Icon(
-                painterResource(if (on) icons.second else icons.first),
-                contentDescription = label,
-                tint = tint,
-                modifier = Modifier.size(24.dp).graphicsLayer { scaleX = pop.value; scaleY = pop.value },
-            )
+        Icon(painterResource(if (selected) dest.icons.second else dest.icons.first), contentDescription = dest.label, tint = tint, modifier = Modifier.size(22.dp))
+        AnimatedVisibility(selected, enter = fadeIn(MokuMotion.enter(160, delay = 60)) + expandHorizontally(MokuMotion.move()), exit = fadeOut(MokuMotion.exit(80)) + shrinkHorizontally(MokuMotion.move())) {
+            Text(dest.label, style = MokuText.navLabel, color = tint, maxLines = 1, softWrap = false, overflow = TextOverflow.Clip, modifier = Modifier.padding(start = 8.dp))
         }
     }
 }
+
+
 
 @Composable
 fun MokuTopBar(
@@ -287,7 +259,7 @@ fun MokuTopBar(
     Row(
         modifier = modifier
             .fillMaxWidth()
-            .height(56.dp)
+            .height(if (onBack == null) 68.dp else 60.dp)
             .padding(horizontal = MokuSpacing.Sp4),
         verticalAlignment = Alignment.CenterVertically,
         horizontalArrangement = Arrangement.SpaceBetween,
@@ -297,8 +269,8 @@ fun MokuTopBar(
             verticalAlignment = Alignment.CenterVertically,
             horizontalArrangement = Arrangement.spacedBy(MokuSpacing.Sp3),
         ) {
-            if (onBack != null) MokuHeaderAction(R.drawable.ph_arrow_left_light, "Back", onClick = onBack)
-            Text(title, style = MokuText.title, color = colors.textPrimary, maxLines = 1, overflow = TextOverflow.Ellipsis)
+            if (onBack != null) MokuHeaderAction(R.drawable.ph_arrow_left, "Back", onClick = onBack)
+            Text(title, style = if (onBack == null) MokuText.display else MokuText.title, color = colors.textPrimary, maxLines = 1, overflow = TextOverflow.Ellipsis)
         }
         if (trailing != null) {
             Row(horizontalArrangement = Arrangement.spacedBy(MokuSpacing.Sp2), verticalAlignment = Alignment.CenterVertically) { trailing() }
@@ -312,15 +284,16 @@ fun MediaPosterCard(
     thumbnailUrl: String?,
     subtitle: String?,
     modifier: Modifier = Modifier,
+    progress: Float? = null,
     onClick: () -> Unit = {},
 ) {
     val colors = MokuTheme.colors
-    Column(modifier = modifier.width(120.dp).pressable(RoundedCornerShape(MokuRadius.Lg), onClick = onClick)) {
+    Column(modifier = modifier.width(124.dp).pressable(RoundedCornerShape(MokuRadius.Cover), onClick = onClick)) {
         Box(
             modifier = Modifier
                 .fillMaxWidth()
                 .aspectRatio(2f / 3f)
-                .clip(RoundedCornerShape(MokuRadius.Lg))
+                .clip(RoundedCornerShape(MokuRadius.Cover))
                 .background(colors.bgRaised),
         ) {
             if (thumbnailUrl != null) {
@@ -338,13 +311,21 @@ fun MediaPosterCard(
                     color = colors.accentFg,
                 )
             }
+            if (progress != null) {
+                Box(
+                    Modifier.align(Alignment.BottomCenter).padding(8.dp).fillMaxWidth().height(4.dp)
+                        .clip(CircleShape).background(Color.Black.copy(alpha = 0.55f)),
+                ) {
+                    Box(Modifier.fillMaxWidth(progress.coerceIn(0f, 1f)).fillMaxHeight().background(colors.accent))
+                }
+            }
         }
         Text(
             title,
             modifier = Modifier.padding(top = MokuSpacing.Sp2),
-            style = MaterialTheme.typography.bodyMedium,
+            style = MokuText.cardTitle,
             color = colors.textPrimary,
-            maxLines = 1,
+            maxLines = 2,
             overflow = TextOverflow.Ellipsis,
         )
         if (subtitle != null) {
@@ -373,5 +354,76 @@ fun RowCover(url: String?) {
         if (url != null) {
             AsyncImage(model = url, contentDescription = null, modifier = Modifier.fillMaxSize(), contentScale = ContentScale.Crop)
         }
+    }
+}
+
+@Composable
+fun MokuButton(
+    text: String,
+    modifier: Modifier = Modifier,
+    @DrawableRes icon: Int? = null,
+    primary: Boolean = false,
+    onClick: () -> Unit,
+) {
+    val colors = MokuTheme.colors
+    val bg = if (primary) colors.accent else colors.bgSubtle
+    val fg = if (primary) colors.accentContrast else colors.textPrimary
+    Row(
+        modifier = modifier
+            .height(44.dp)
+            .pressable(CircleShape, pressedScale = 0.96f, onClick = onClick)
+            .background(bg)
+            .padding(horizontal = 18.dp),
+        verticalAlignment = Alignment.CenterVertically,
+        horizontalArrangement = Arrangement.spacedBy(8.dp, Alignment.CenterHorizontally),
+    ) {
+        if (icon != null) Icon(painterResource(icon), contentDescription = null, tint = fg, modifier = Modifier.size(18.dp))
+        Text(text, style = MokuText.button, color = fg, maxLines = 1)
+    }
+}
+
+@Composable
+fun MokuCard(
+    modifier: Modifier = Modifier,
+    padding: PaddingValues = PaddingValues(MokuSpacing.Sp4),
+    content: @Composable ColumnScope.() -> Unit,
+) {
+    Column(
+        modifier = modifier
+            .fillMaxWidth()
+            .clip(RoundedCornerShape(MokuRadius.Group))
+            .background(MokuTheme.colors.bgRaised)
+            .padding(padding),
+        content = content,
+    )
+}
+
+@Composable
+fun MokuSectionHeader(title: String, modifier: Modifier = Modifier, trailing: (@Composable () -> Unit)? = null) {
+    Row(modifier.fillMaxWidth().padding(horizontal = MokuSpacing.Sp1), verticalAlignment = Alignment.CenterVertically) {
+        Text(title, style = MokuText.section, color = MokuTheme.colors.textPrimary, modifier = Modifier.weight(1f))
+        trailing?.invoke()
+    }
+}
+
+@Composable
+fun MokuEmptyState(
+    @DrawableRes icon: Int,
+    title: String,
+    body: String,
+    modifier: Modifier = Modifier,
+    action: String? = null,
+    onAction: () -> Unit = {},
+) {
+    val colors = MokuTheme.colors
+    Column(
+        modifier.padding(horizontal = MokuSpacing.Sp8),
+        horizontalAlignment = Alignment.CenterHorizontally,
+        verticalArrangement = Arrangement.spacedBy(MokuSpacing.Sp2, Alignment.CenterVertically),
+    ) {
+        Icon(painterResource(icon), contentDescription = null, tint = colors.textMuted, modifier = Modifier.size(36.dp).padding(bottom = 4.dp))
+        Text(title, style = MokuText.heading, color = colors.textPrimary, textAlign = TextAlign.Center)
+        Text(body, style = MokuText.sub, color = colors.textMuted, textAlign = TextAlign.Center)
+        if (action != null) MokuButton(action, Modifier.padding(top = MokuSpacing.Sp3), onClick = onAction)
     }
 }

@@ -34,23 +34,26 @@ data class MokuPalette(
     val accentBright: Color,
 )
 
+// Text on an accent fill: dark on a light accent, white on a deep one.
+val MokuPalette.accentContrast: Color get() = if (accent.luminance() > 0.35f) bgVoid else Color.White
+
 object MokuPalettes {
     val Dark = MokuPalette(
         isLight = false,
-        bgVoid = Color(0xFF000000), bgBase = Color(0xFF080808), bgSurface = Color(0xFF0D0D0D),
-        bgRaised = Color(0xFF111111), bgOverlay = Color(0xFF171717), bgSubtle = Color(0xFF1E1E1E),
-        borderDim = Color(0xFF252525), borderBase = Color(0xFF303030), borderStrong = Color(0xFF3E3E3E),
+        bgVoid = Color(0xFF020403), bgBase = Color(0xFF0A0D0B), bgSurface = Color(0xFF0F1211),
+        bgRaised = Color(0xFF141715), bgOverlay = Color(0xFF191D1B), bgSubtle = Color(0xFF1F2321),
+        borderDim = Color(0xFF242726), borderBase = Color(0xFF2E312F), borderStrong = Color(0xFF3A3E3C),
         textPrimary = Color(0xFFFFFFFF), textSecondary = Color(0xFFE8E6E0), textMuted = Color(0xFFB0AEA8), textFaint = Color(0xFF6E6C68),
-        accent = Color(0xFF7AAA7A), accentDim = Color(0xFF2E4A2E), accentMuted = Color(0xFF1E2E1E), accentFg = Color(0xFFBCD8BC), accentBright = Color(0xFF9FCF9F),
+        accent = Color(0xFF6ACEA2), accentDim = Color(0xFF2E644D), accentMuted = Color(0xFF183428), accentFg = Color(0xFFB8E8CF), accentBright = Color(0xFF86E5B9),
     )
 
     val Light = MokuPalette(
         isLight = true,
-        bgVoid = Color(0xFFD8D4CE), bgBase = Color(0xFFE2DEDA), bgSurface = Color(0xFFECE8E2),
-        bgRaised = Color(0xFFF5F2EC), bgOverlay = Color(0xFFFFFFFF), bgSubtle = Color(0xFFE4E0D8),
-        borderDim = Color(0xFFC4C0B8), borderBase = Color(0xFFB0ACA4), borderStrong = Color(0xFF989490),
-        textPrimary = Color(0xFF080806), textSecondary = Color(0xFF181612), textMuted = Color(0xFF38342E), textFaint = Color(0xFF706C64),
-        accent = Color(0xFF3F9142), accentDim = Color(0xFFA8D0A8), accentMuted = Color(0xFFCFE6CF), accentFg = Color(0xFF2F8A34), accentBright = Color(0xFF46A94B),
+        bgVoid = Color(0xFFDDE0DF), bgBase = Color(0xFFEAEEEC), bgSurface = Color(0xFFF1F4F3),
+        bgRaised = Color(0xFFF7FAF8), bgOverlay = Color(0xFFFFFFFF), bgSubtle = Color(0xFFE7EAE9),
+        borderDim = Color(0xFFD7DAD8), borderBase = Color(0xFFC5C8C6), borderStrong = Color(0xFFA9ACAA),
+        textPrimary = Color(0xFF060907), textSecondary = Color(0xFF141715), textMuted = Color(0xFF323634), textFaint = Color(0xFF696E6B),
+        accent = Color(0xFF058A60), accentDim = Color(0xFFA8D7BF), accentMuted = Color(0xFFD7F1E3), accentFg = Color(0xFF056C4A), accentBright = Color(0xFF139E6F),
     )
 
     val Midnight = MokuPalette(

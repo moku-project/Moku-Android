@@ -28,7 +28,7 @@ private const val KEY_CUSTOM = "custom_themes"
 data class CustomTheme(val id: String, val name: String, val palette: MokuPalette)
 
 object ThemeController {
-    var selectedId by mutableStateOf(MokuThemeId.ORIGINAL.name)
+    var selectedId by mutableStateOf(MokuThemeId.DARK.name)
         private set
     var followSystem by mutableStateOf(false)
         private set
@@ -42,7 +42,7 @@ object ThemeController {
             val array = JSONArray(prefs.getString(KEY_CUSTOM, "[]"))
             for (i in 0 until array.length()) customThemes += themeFromJson(array.getJSONObject(i)) ?: continue
         }
-        selectedId = prefs.getString(KEY_THEME, null)?.takeIf { exists(it) } ?: MokuThemeId.ORIGINAL.name
+        selectedId = prefs.getString(KEY_THEME, null)?.takeIf { exists(it) } ?: MokuThemeId.DARK.name
     }
 
     fun select(context: Context, id: String) {
@@ -66,7 +66,7 @@ object ThemeController {
     fun deleteCustom(context: Context, id: String) {
         customThemes.removeAll { it.id == id }
         persistCustom(context)
-        if (selectedId == id) select(context, MokuThemeId.ORIGINAL.name)
+        if (selectedId == id) select(context, MokuThemeId.DARK.name)
     }
 
     fun paletteFor(id: String): MokuPalette =

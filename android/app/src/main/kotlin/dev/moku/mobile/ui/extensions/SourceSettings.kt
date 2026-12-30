@@ -114,7 +114,7 @@ internal fun SourceSettingsPage(title: String, source: Any?, website: String?, o
     SettingsPage(title, onBack = onBack) {
         val groups = screen?.sections().orEmpty()
         if (groups.isEmpty()) {
-            item { SettingsGroup { SettingsRow("This source has no settings", icon = R.drawable.ph_sliders_horizontal_light) } }
+            item { SettingsGroup { SettingsRow("This source has no settings", icon = R.drawable.ph_sliders_horizontal) } }
         }
         groups.forEachIndexed { g, (label, prefs) ->
             item(key = "$g:$version") {
@@ -129,7 +129,7 @@ internal fun SourceSettingsPage(title: String, source: Any?, website: String?, o
         if (website != null) {
             item {
                 SettingsGroup {
-                    SettingsRow("Open website", icon = R.drawable.ph_arrow_square_out_light, subtitle = website.removePrefix("https://").removePrefix("http://")) {
+                    SettingsRow("Open website", icon = R.drawable.ph_arrow_square_out, subtitle = website.removePrefix("https://").removePrefix("http://")) {
                         openUrl(context, website)
                     }
                 }

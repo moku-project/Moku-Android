@@ -99,7 +99,7 @@ fun RecentScreen(onBack: () -> Unit, onOpenMedia: (String, String) -> Unit) {
                     SettingsGroup {
                         SettingsRow(
                             if (r?.running == true) "Checking ${r.done} of ${r.total}" else "Check for new chapters",
-                            icon = R.drawable.ph_arrows_clockwise_light,
+                            icon = R.drawable.ph_arrows_clockwise,
                             subtitle = if (r?.running == true) r.current else "Asks each library title's source for new chapters and episodes",
                             onClick = if (r?.running == true) null else ({ check() }),
                         )
@@ -130,7 +130,7 @@ private fun <T> androidx.compose.foundation.lazy.LazyListScope.days(
     when {
         entries == null -> item("loading") { SkeletonRows(4) }
         entries.isFailure -> item("failed") {
-            SettingsGroup { SettingsRow("Couldn't load this", icon = R.drawable.ph_warning_circle_light, subtitle = entries.exceptionOrNull()?.message, danger = true) }
+            SettingsGroup { SettingsRow("Couldn't load this", icon = R.drawable.ph_warning_circle, subtitle = entries.exceptionOrNull()?.message, danger = true) }
         }
         entries.getOrThrow().isEmpty() -> item("empty") { SettingsGroup { SettingsRow(empty) } }
         else -> byDay(context, entries.getOrThrow(), at).forEach { day ->

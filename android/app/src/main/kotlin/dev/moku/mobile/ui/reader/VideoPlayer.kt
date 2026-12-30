@@ -327,7 +327,7 @@ internal fun VideoPlayerScreen(
                     verticalAlignment = Alignment.CenterVertically,
                     horizontalArrangement = Arrangement.spacedBy(MokuSpacing.Sp3),
                 ) {
-                    ChromeButton(R.drawable.ph_arrow_left_light, "Back", onClick = nav.onBack)
+                    ChromeButton(R.drawable.ph_arrow_left, "Back", onClick = nav.onBack)
                     Column(Modifier.weight(1f), verticalArrangement = Arrangement.spacedBy(2.dp)) {
                         Text(nav.unitLabel, style = MokuText.body, color = Color.White, maxLines = 1, overflow = TextOverflow.Ellipsis)
                         Text(
@@ -340,16 +340,16 @@ internal fun VideoPlayerScreen(
                     }
                     if (textTracks.isNotEmpty()) {
                         ChromeButton(
-                            if (subtitle >= 0) R.drawable.ph_subtitles_light else R.drawable.ph_subtitles_slash_light,
+                            if (subtitle >= 0) R.drawable.ph_subtitles else R.drawable.ph_subtitles_slash,
                             "Subtitles",
                             active = subtitle >= 0,
                         ) { subtitle = if (subtitle >= 0) -1 else 0; poke++ }
                     }
-                    ChromeButton(R.drawable.ph_device_rotate_light, "Rotate") {
+                    ChromeButton(R.drawable.ph_device_rotate, "Rotate") {
                         activity?.requestedOrientation = if (landscape) ActivityInfo.SCREEN_ORIENTATION_SENSOR_PORTRAIT else ActivityInfo.SCREEN_ORIENTATION_SENSOR_LANDSCAPE
                         poke++
                     }
-                    ChromeButton(R.drawable.ph_sliders_horizontal_light, "Playback settings") { settings = true }
+                    ChromeButton(R.drawable.ph_sliders_horizontal, "Playback settings") { settings = true }
                 }
 
                 Row(
@@ -359,16 +359,16 @@ internal fun VideoPlayerScreen(
                 ) {
                     if (error != null) {
                         Column(horizontalAlignment = Alignment.CenterHorizontally, verticalArrangement = Arrangement.spacedBy(MokuSpacing.Sp2)) {
-                            Icon(painterResource(R.drawable.ph_warning_circle_light), contentDescription = null, tint = Color.White, modifier = Modifier.size(28.dp))
+                            Icon(painterResource(R.drawable.ph_warning_circle), contentDescription = null, tint = Color.White, modifier = Modifier.size(28.dp))
                             Text("Playback failed", style = MokuText.heading, color = Color.White)
                             Text(error.orEmpty(), style = MokuText.meta, color = Color.White.copy(alpha = 0.6f))
                             Row(Modifier.padding(top = MokuSpacing.Sp2), horizontalArrangement = Arrangement.spacedBy(MokuSpacing.Sp2)) {
-                                ActionChip("Retry", icon = R.drawable.ph_arrow_clockwise_light, accent = true) { error = null; tried = emptySet(); attempt++ }
+                                ActionChip("Retry", icon = R.drawable.ph_arrow_clockwise, accent = true) { error = null; tried = emptySet(); attempt++ }
                                 if (current.qualities.size > 1) ActionChip("Try another source") { error = null; quality = (quality + 1) % current.qualities.size }
                             }
                         }
                     } else {
-                        RoundControl(R.drawable.ph_arrow_counter_clockwise_light, "Back 10 seconds", 52) { seekBy(false) }
+                        RoundControl(R.drawable.ph_arrow_counter_clockwise, "Back 10 seconds", 52) { seekBy(false) }
                         if (buffering) {
                             Box(Modifier.size(72.dp), contentAlignment = Alignment.Center) {
                                 CircularProgressIndicator(color = colors.accent, strokeWidth = 2.dp, modifier = Modifier.size(36.dp))
@@ -385,7 +385,7 @@ internal fun VideoPlayerScreen(
                                 poke++
                             }
                         }
-                        RoundControl(R.drawable.ph_arrow_clockwise_light, "Forward 10 seconds", 52) { seekBy(true) }
+                        RoundControl(R.drawable.ph_arrow_clockwise, "Forward 10 seconds", 52) { seekBy(true) }
                     }
                 }
 

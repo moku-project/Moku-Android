@@ -225,7 +225,7 @@ fun ExtensionDetailPage(
                         SettingsToggleRow(
                             "Enabled",
                             checked = ext.enabled,
-                            icon = R.drawable.ph_shield_check_light,
+                            icon = R.drawable.ph_shield_check,
                             subtitle = if (ext.enabled) "Shows up in Discover and search" else "Hidden from Discover and search",
                             onCheckedChange = { on ->
                                 installed = ext.copy(enabled = on)
@@ -242,7 +242,7 @@ fun ExtensionDetailPage(
                     when {
                         f == null -> SkeletonRows(2)
                         f.error != null -> SettingsGroup("Sources") {
-                            SettingsRow("Couldn't load this extension", icon = R.drawable.ph_warning_circle_light, subtitle = f.error, danger = true)
+                            SettingsRow("Couldn't load this extension", icon = R.drawable.ph_warning_circle, subtitle = f.error, danger = true)
                         }
                         else -> SettingsGroup(
                             if (f.sources.size == 1) "Source" else "Languages · ${f.sources.size}",
@@ -256,7 +256,7 @@ fun ExtensionDetailPage(
                                 val on = shown[s.extensionId]?.takeIf { s.extensionId != ref.packageName }
                                 SettingsRow(
                                     if (byLang) languageName(s.lang) else s.name,
-                                    icon = R.drawable.ph_globe_light,
+                                    icon = R.drawable.ph_globe,
                                     subtitle = listOfNotNull(s.lang.uppercase().takeIf { it.isNotBlank() }, s.baseUrl?.removePrefix("https://")?.removePrefix("http://"))
                                         .joinToString(" · "),
                                     trailing = on?.let { checked ->
@@ -268,7 +268,7 @@ fun ExtensionDetailPage(
                             }
                             if (visible.size < f.sources.size) {
                                 GroupDivider()
-                                SettingsRow("Show all ${f.sources.size}", icon = R.drawable.ph_list_bullets_light, chevron = true) { allSources = true }
+                                SettingsRow("Show all ${f.sources.size}", icon = R.drawable.ph_list_bullets, chevron = true) { allSources = true }
                             }
                         }
                     }
@@ -278,7 +278,7 @@ fun ExtensionDetailPage(
                         SettingsGroup("In your library") {
                             SettingsRow(
                                 "${f.libraryTitles} ${if (f.libraryTitles == 1) "title" else "titles"}",
-                                icon = R.drawable.ph_books_light,
+                                icon = R.drawable.ph_books,
                                 subtitle = "${f.downloaded} downloaded ${if (ref.contentType == MediaContentType.ANIME) "episode" else "chapter"}${if (f.downloaded == 1) "" else "s"}",
                             )
                         }
@@ -324,7 +324,7 @@ fun ExtensionDetailPage(
                     SettingsGroup(footer = if (confirmRemove && (facts?.libraryTitles ?: 0) > 0) "Your library titles from this source stay, but won't update until it's installed again." else null) {
                         SettingsRow(
                             if (confirmRemove) "Tap again to uninstall" else "Uninstall",
-                            icon = R.drawable.ph_trash_light,
+                            icon = R.drawable.ph_trash,
                             danger = true,
                         ) {
                             if (!confirmRemove) {
@@ -360,7 +360,7 @@ private fun Header(
     val colors = MokuTheme.colors
     val shape = RoundedCornerShape(MokuRadius.Xl)
     Column(
-        Modifier.fillMaxWidth().clip(shape).background(colors.bgSurface).border(1.dp, colors.borderDim, shape).padding(MokuSpacing.Sp4),
+        Modifier.fillMaxWidth().clip(shape).background(colors.bgRaised).padding(MokuSpacing.Sp4),
         verticalArrangement = Arrangement.spacedBy(MokuSpacing.Sp4),
     ) {
         Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(MokuSpacing.Sp4)) {
@@ -401,7 +401,7 @@ private fun Header(
                         update -> "Update to v${latest?.versionName}"
                         else -> "Install"
                     },
-                    icon = R.drawable.ph_download_simple_light,
+                    icon = R.drawable.ph_download_simple,
                     accent = true,
                 ) { if (!busy) onInstall() }
                 if (busy) CircularProgressIndicator(color = colors.accent, strokeWidth = 2.dp, modifier = Modifier.size(18.dp))
@@ -450,7 +450,7 @@ private fun InfoRow(label: String, value: String, mono: Boolean = false, copy: B
             modifier = Modifier.weight(1f),
             textAlign = androidx.compose.ui.text.style.TextAlign.End,
         )
-        if (copy) Icon(painterResource(R.drawable.ph_copy_light), contentDescription = null, tint = colors.textFaint, modifier = Modifier.size(13.dp))
+        if (copy) Icon(painterResource(R.drawable.ph_copy), contentDescription = null, tint = colors.textFaint, modifier = Modifier.size(13.dp))
     }
 }
 

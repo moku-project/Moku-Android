@@ -7,7 +7,6 @@ import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.statusBarsPadding
 import androidx.compose.foundation.lazy.LazyRow
-import androidx.compose.foundation.lazy.items
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.collectAsState
@@ -39,12 +38,13 @@ import dev.moku.mobile.ui.theme.MokuSpacing
 import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.delay
 
-private data class Target(val option: SourceOption, val type: MediaContentType)
+internal data class Target(val option: SourceOption, val type: MediaContentType)
 
-/** Where Discover is looking: every source at once, one source on its own, or stored titles by genre. */
+/** Where Discover is looking: every source at once, picking a source, one source on its own, or stored titles by genre. */
 private sealed interface Mode {
     data object All : Mode
     data object Genres : Mode
+    data class Sources(val current: String?) : Mode
     data class One(val key: String) : Mode
 }
 
@@ -88,13 +88,15 @@ fun SearchScreen(
 
     val list = targets
     val one = (mode as? Mode.One)?.let { m -> list?.firstOrNull { it.option.key == m.key } }
+    val sourceKey = (mode as? Mode.One)?.key ?: (mode as? Mode.Sources)?.current
+    val sourceName = list?.firstOrNull { it.option.key == sourceKey }?.option?.name
 
     Column(modifier = Modifier.fillMaxSize().statusBarsPadding()) {
         MokuTopBar(
             title = "Discover",
             trailing = {
-                MokuHeaderAction(R.drawable.ph_arrows_clockwise_light, "Refresh", active = loading) { refresh++ }
-                MokuHeaderAction(R.drawable.ph_puzzle_piece_light, "Extensions", onClick = onOpenExtensions)
+                MokuHeaderAction(R.drawable.ph_arrows_clockwise, "Refresh", active = loading) { refresh++ }
+                MokuHeaderAction(R.drawable.ph_puzzle_piece, "Extensions", onClick = onOpenExtensions)
             },
         )
 
@@ -103,6 +105,7 @@ fun SearchScreen(
             onValueChange = { query = it },
             placeholder = when {
                 mode == Mode.Genres -> "Find a genre or tag"
+                mode is Mode.Sources -> "Find a source"
                 one != null -> "Search ${one.option.name}"
                 activeType == ContentTypeFilter.ALL -> "Search everything"
                 else -> "Search ${activeType.label.lowercase()}"
@@ -116,11 +119,9 @@ fun SearchScreen(
             verticalAlignment = Alignment.CenterVertically,
             modifier = Modifier.padding(bottom = MokuSpacing.Sp2),
         ) {
-            item("all") { MokuChip("All sources", selected = mode != Mode.Genres && one == null) { mode = Mode.All } }
+            item("all") { MokuChip("All sources", selected = mode == Mode.All) { mode = Mode.All } }
             item("genres") { MokuChip("Genres", selected = mode == Mode.Genres) { mode = Mode.Genres } }
-            items(list.orEmpty(), key = { it.option.key }) { t ->
-                MokuChip(t.option.name, selected = one == t) { mode = Mode.One(t.option.key) }
-            }
+            item("sources") { MokuChip(sourceName ?: "Sources", selected = mode is Mode.Sources || one != null) { mode = Mode.Sources(sourceKey) } }
         }
 
         when {
@@ -129,6 +130,10 @@ fun SearchScreen(
             list.isEmpty() -> FeedMessage(
                 if (ServerSession.active) "${ServerSession.current?.name ?: "The server"} has no sources for this yet." else "No sources installed. Add some from Extensions.",
             )
+            mode is Mode.Sources -> SourcePicker(list, query.trim(), sourceKey) { key ->
+                query = ""
+                mode = Mode.One(key)
+            }
             one != null -> {
                 val backend by produceState<Result<ContentBackend>?>(null, one, rules, level) {
                     value = null

@@ -1,5 +1,11 @@
 package dev.moku.mobile.ui.reader
 
+import androidx.compose.foundation.shape.CircleShape
+import androidx.compose.animation.AnimatedVisibility
+import androidx.compose.animation.fadeIn
+import androidx.compose.animation.fadeOut
+import dev.moku.mobile.ui.components.MokuMotion
+import dev.moku.mobile.ui.theme.accentContrast
 import dev.moku.mobile.ui.components.SkeletonDetail
 import dev.moku.mobile.ui.components.pressable
 import android.content.Context
@@ -414,7 +420,7 @@ fun MediaDetailScreen(
             ) {
                 Text("Couldn't load this title", style = MokuText.body, color = colors.textMuted)
                 Text(state.error.orEmpty(), style = MokuText.meta, color = colors.textFaint)
-                ActionChip("Try again", icon = R.drawable.ph_arrows_clockwise_light) { state = DetailState(); reloadToken++ }
+                ActionChip("Try again", icon = R.drawable.ph_arrows_clockwise) { state = DetailState(); reloadToken++ }
             }
         }
         else -> Box(Modifier.fillMaxSize()) {
@@ -452,8 +458,8 @@ fun MediaDetailScreen(
                         PrimaryButton(label, Modifier.weight(1f), enabled = ordered.isNotEmpty()) {
                             (next ?: inGroups.firstOrNull() ?: ordered.firstOrNull())?.let(onOpenUnit)
                         }
-                        if (trackable) SquareButton(R.drawable.ph_chart_line_up_light, "Tracking", active = tracks.isNotEmpty()) { trackSheet = true }
-                        SquareButton(R.drawable.ph_download_simple_light, "Download options") { downloadSheet = true }
+                        if (trackable) SquareButton(R.drawable.ph_chart_line_up, "Tracking", active = tracks.isNotEmpty()) { trackSheet = true }
+                        SquareButton(R.drawable.ph_download_simple, "Download options") { downloadSheet = true }
                     }
                 }
                 if (readCount > 0) {
@@ -465,10 +471,10 @@ fun MediaDetailScreen(
                             val total = inGroups.distinctBy { it.num() ?: it.id }.size.coerceAtLeast(1)
                             val readDistinct = inGroups.filter { progress[it.id]?.completed == true }.distinctBy { it.num() ?: it.id }.size
                             Row {
-                                MokuSectionLabel("Progress", Modifier.weight(1f))
-                                Text("$readDistinct / $total · ${readDistinct * 100 / total}%", style = MokuText.label, color = colors.accentFg)
+                                Text("Progress", style = MokuText.sub, color = colors.textMuted, modifier = Modifier.weight(1f))
+                                Text("$readDistinct / $total · ${readDistinct * 100 / total}%", style = MokuText.sub, color = colors.textPrimary)
                             }
-                            Box(Modifier.fillMaxWidth().height(3.dp).clip(RoundedCornerShape(MokuRadius.Sm)).background(colors.borderBase)) {
+                            Box(Modifier.fillMaxWidth().height(4.dp).clip(CircleShape).background(colors.textPrimary.copy(alpha = 0.12f))) {
                                 Box(Modifier.fillMaxWidth(readDistinct / total.toFloat()).fillMaxHeight().background(colors.accent))
                             }
                         }
@@ -480,28 +486,27 @@ fun MediaDetailScreen(
                             Modifier.fillMaxWidth().padding(start = MokuSpacing.Sp4, end = MokuSpacing.Sp4, top = MokuSpacing.Sp5),
                             verticalArrangement = Arrangement.spacedBy(MokuSpacing.Sp2),
                         ) {
-                            MokuSectionLabel("About")
                             if (!media.description.isNullOrBlank()) {
                                 Text(
                                     plainDescription(media.description),
-                                    style = MokuText.caption.copy(fontSize = 13.sp, lineHeight = 20.sp),
-                                    color = colors.textMuted,
+                                    style = MokuText.input.copy(lineHeight = 22.sp),
+                                    color = colors.textSecondary,
                                     maxLines = if (expanded) Int.MAX_VALUE else 4,
                                     overflow = TextOverflow.Ellipsis,
                                     modifier = Modifier.clickable { expanded = !expanded },
                                 )
                                 Text(
                                     if (expanded) "Show less" else "Show more",
-                                    style = MokuText.meta,
-                                    color = colors.accentFg,
+                                    style = MokuText.button.copy(fontSize = 14.sp),
+                                    color = colors.textPrimary,
                                     modifier = Modifier.clip(RoundedCornerShape(MokuRadius.Sm)).clickable { expanded = !expanded }.padding(vertical = 2.dp),
                                 )
                             }
                             if (media.genres.isNotEmpty()) {
                                 FlowRow(
-                                    Modifier.padding(top = MokuSpacing.Sp1),
-                                    horizontalArrangement = Arrangement.spacedBy(6.dp),
-                                    verticalArrangement = Arrangement.spacedBy(6.dp),
+                                    Modifier.padding(top = MokuSpacing.Sp2),
+                                    horizontalArrangement = Arrangement.spacedBy(MokuSpacing.Sp2),
+                                    verticalArrangement = Arrangement.spacedBy(MokuSpacing.Sp2),
                                 ) { media.genres.filter { it.isNotBlank() }.distinct().forEach { Tag(it) } }
                             }
                         }
@@ -509,24 +514,24 @@ fun MediaDetailScreen(
                 }
                 item {
                     Row(
-                        Modifier.fillMaxWidth().padding(start = MokuSpacing.Sp4, end = MokuSpacing.Sp2, top = MokuSpacing.Sp5, bottom = MokuSpacing.Sp1),
+                        Modifier.fillMaxWidth().padding(start = MokuSpacing.Sp4, end = MokuSpacing.Sp3, top = MokuSpacing.Sp6, bottom = MokuSpacing.Sp2),
                         verticalAlignment = Alignment.CenterVertically,
                         horizontalArrangement = Arrangement.spacedBy(MokuSpacing.Sp1),
                     ) {
                         val count = if (shown.size == ordered.size) "${ordered.size}" else "${shown.size} of ${ordered.size}"
-                        MokuSectionLabel("${word}s · $count", Modifier.weight(1f))
-                        SmallIcon(R.drawable.ph_funnel_simple_light, "Filter", active = filter.active) { filterSheet = true }
+                        Text("${word}s", style = MokuText.section, color = colors.textPrimary)
+                        Text(count, style = MokuText.section, color = colors.textFaint, modifier = Modifier.weight(1f).padding(start = 6.dp))
+                        SmallIcon(R.drawable.ph_funnel_simple, "Filter", active = filter.active) { filterSheet = true }
                         SmallIcon(
-                            if (filter.descending) R.drawable.ph_sort_descending_light else R.drawable.ph_sort_ascending_light,
+                            if (filter.descending) R.drawable.ph_sort_descending else R.drawable.ph_sort_ascending,
                             if (filter.descending) "Newest first" else "Oldest first",
                         ) { setFilter(filter.copy(descending = !filter.descending)) }
                     }
-                    Box(Modifier.fillMaxWidth().height(1.dp).background(colors.borderDim))
                 }
                 if (shown.isEmpty() && ordered.isNotEmpty()) {
                     item {
                         Column(Modifier.fillMaxWidth().padding(MokuSpacing.Sp6), horizontalAlignment = Alignment.CenterHorizontally, verticalArrangement = Arrangement.spacedBy(MokuSpacing.Sp2)) {
-                            Text("No ${word.lowercase()}s match these filters", style = MokuText.sub, color = colors.textFaint)
+                            Text("No ${word.lowercase()}s match these filters", style = MokuText.sub, color = colors.textMuted)
                             ActionChip("Reset filters") { setFilter(ChapterFilter(descending = filter.descending)) }
                         }
                     }
@@ -557,8 +562,15 @@ fun MediaDetailScreen(
                 }
             }
 
-            if (scrolled) {
-                Box(Modifier.fillMaxWidth().windowInsetsTopHeight(WindowInsets.statusBars).background(colors.bgVoid))
+            AnimatedVisibility(scrolled, enter = fadeIn(MokuMotion.enter(160)), exit = fadeOut(MokuMotion.exit(120))) {
+                Row(
+                    Modifier.fillMaxWidth().background(colors.bgVoid).statusBarsPadding().height(60.dp).padding(horizontal = MokuSpacing.Sp4),
+                    verticalAlignment = Alignment.CenterVertically,
+                    horizontalArrangement = Arrangement.spacedBy(MokuSpacing.Sp3),
+                ) {
+                    MokuHeaderAction(R.drawable.ph_arrow_left, "Back", onClick = onBack)
+                    Text(media.title, style = MokuText.heading, color = colors.textPrimary, maxLines = 1, overflow = TextOverflow.Ellipsis)
+                }
             }
 
             if (selected.isNotEmpty()) {
@@ -587,11 +599,11 @@ fun MediaDetailScreen(
         ModalBottomSheet(onDismissRequest = { actionsFor = null }, sheetState = sheetState, containerColor = colors.bgSurface) {
             SheetColumn(unit.label(word)) {
                 SettingsGroup {
-                    SettingsRow(if (read) "Mark as $notDoneWord" else "Mark as $doneWord", icon = if (read) R.drawable.ph_eye_slash_light else R.drawable.ph_eye_light) {
+                    SettingsRow(if (read) "Mark as $notDoneWord" else "Mark as $doneWord", icon = if (read) R.drawable.ph_eye_slash else R.drawable.ph_eye) {
                         actionsFor = null; mark(listOf(unit), !read)
                     }
                     GroupDivider()
-                    SettingsRow("Mark previous as $doneWord", icon = R.drawable.ph_checks_light) {
+                    SettingsRow("Mark previous as $doneWord", icon = R.drawable.ph_checks) {
                         actionsFor = null; mark(inGroups.takeWhile { it.id != unit.id }, true)
                     }
                 }
@@ -600,22 +612,22 @@ fun MediaDetailScreen(
                 if (!serverTitle || serverSide) {
                     SettingsGroup(if (serverSide) "On $serverName" else null) {
                         when (status) {
-                            DownloadStatus.DONE -> SettingsRow(if (serverSide) "Remove from $serverName" else "Delete download", icon = R.drawable.ph_trash_light, danger = true) {
+                            DownloadStatus.DONE -> SettingsRow(if (serverSide) "Remove from $serverName" else "Delete download", icon = R.drawable.ph_trash, danger = true) {
                                 actionsFor = null; if (serverSide) removeFromServer(listOf(unit)) else deleteDownloads(listOf(unit))
                             }
-                            DownloadStatus.QUEUED, DownloadStatus.DOWNLOADING -> SettingsRow("Cancel download", icon = R.drawable.ph_x_light) {
+                            DownloadStatus.QUEUED, DownloadStatus.DOWNLOADING -> SettingsRow("Cancel download", icon = R.drawable.ph_x) {
                                 actionsFor = null; if (serverSide) removeFromServer(listOf(unit)) else deleteDownloads(listOf(unit))
                             }
-                            else -> SettingsRow(if (status == DownloadStatus.FAILED) "Retry download" else "Download", icon = R.drawable.ph_download_simple_light) {
+                            else -> SettingsRow(if (status == DownloadStatus.FAILED) "Retry download" else "Download", icon = R.drawable.ph_download_simple) {
                                 actionsFor = null; download(listOf(unit))
                             }
                         }
                         GroupDivider()
-                        SettingsRow("Download next 5 from here", icon = R.drawable.ph_download_simple_light) {
+                        SettingsRow("Download next 5 from here", icon = R.drawable.ph_download_simple) {
                             actionsFor = null; download(from(unit).filter { have[it.id] == null }.take(5))
                         }
                         GroupDivider()
-                        SettingsRow("Download all from here", icon = R.drawable.ph_download_simple_light) {
+                        SettingsRow("Download all from here", icon = R.drawable.ph_download_simple) {
                             actionsFor = null; download(from(unit).filter { have[it.id] == null })
                         }
                     }
@@ -626,20 +638,20 @@ fun MediaDetailScreen(
                         footer = if (serverSide && dl == null && status != DownloadStatus.DONE) "Download it on $serverName first, then keep a copy here to $consume while it's out of reach." else null,
                     ) {
                         when (dl) {
-                            DownloadStatus.DONE -> SettingsRow("Remove from this phone", icon = R.drawable.ph_trash_light, danger = true) {
+                            DownloadStatus.DONE -> SettingsRow("Remove from this phone", icon = R.drawable.ph_trash, danger = true) {
                                 actionsFor = null; deleteDownloads(listOf(unit))
                             }
-                            DownloadStatus.QUEUED, DownloadStatus.DOWNLOADING -> SettingsRow("Cancel copy", icon = R.drawable.ph_x_light) {
+                            DownloadStatus.QUEUED, DownloadStatus.DOWNLOADING -> SettingsRow("Cancel copy", icon = R.drawable.ph_x) {
                                 actionsFor = null; deleteDownloads(listOf(unit))
                             }
-                            else -> SettingsRow(if (dl == DownloadStatus.FAILED) "Retry copy" else "Keep on this phone", icon = R.drawable.ph_device_mobile_light) {
+                            else -> SettingsRow(if (dl == DownloadStatus.FAILED) "Retry copy" else "Keep on this phone", icon = R.drawable.ph_device_mobile) {
                                 actionsFor = null; keepOnPhone(listOf(unit))
                             }
                         }
                     }
                 }
                 SettingsGroup {
-                    SettingsRow("Select", icon = R.drawable.ph_list_checks_light) { actionsFor = null; selected = setOf(unit.id) }
+                    SettingsRow("Select", icon = R.drawable.ph_list_checks) { actionsFor = null; selected = setOf(unit.id) }
                 }
             }
         }
@@ -658,37 +670,37 @@ fun MediaDetailScreen(
             SheetColumn("Downloads") {
                 if (!serverTitle || serverSide) {
                     SettingsGroup(if (serverSide) "Download on $serverName" else "Download") {
-                        SettingsRow("Next 5 $notDoneWord", icon = R.drawable.ph_download_simple_light, value = "${minOf(5, unread.size)}") { downloadSheet = false; download(unread.take(5)) }
+                        SettingsRow("Next 5 $notDoneWord", icon = R.drawable.ph_download_simple, value = "${minOf(5, unread.size)}") { downloadSheet = false; download(unread.take(5)) }
                         GroupDivider()
-                        SettingsRow("Next 10 $notDoneWord", icon = R.drawable.ph_download_simple_light, value = "${minOf(10, unread.size)}") { downloadSheet = false; download(unread.take(10)) }
+                        SettingsRow("Next 10 $notDoneWord", icon = R.drawable.ph_download_simple, value = "${minOf(10, unread.size)}") { downloadSheet = false; download(unread.take(10)) }
                         GroupDivider()
-                        SettingsRow("All $notDoneWord", icon = R.drawable.ph_download_simple_light, value = "${unread.size}") { downloadSheet = false; download(unread) }
+                        SettingsRow("All $notDoneWord", icon = R.drawable.ph_download_simple, value = "${unread.size}") { downloadSheet = false; download(unread) }
                         GroupDivider()
-                        SettingsRow("Everything", icon = R.drawable.ph_download_simple_light, value = "${missing.size}") { downloadSheet = false; download(missing) }
+                        SettingsRow("Everything", icon = R.drawable.ph_download_simple, value = "${missing.size}") { downloadSheet = false; download(missing) }
                     }
                 }
                 if (keepable.isNotEmpty()) {
                     SettingsGroup("Keep on this phone", footer = "Copies what $serverName has downloaded, to $consume while it's out of reach.") {
                         val keepUnread = keepable.filter { progress[it.id]?.completed != true }
-                        SettingsRow(notDoneWord.replaceFirstChar { it.uppercase() }, icon = R.drawable.ph_device_mobile_light, value = "${keepUnread.size}") { downloadSheet = false; keepOnPhone(keepUnread) }
+                        SettingsRow(notDoneWord.replaceFirstChar { it.uppercase() }, icon = R.drawable.ph_device_mobile, value = "${keepUnread.size}") { downloadSheet = false; keepOnPhone(keepUnread) }
                         GroupDivider()
-                        SettingsRow("Everything downloaded", icon = R.drawable.ph_device_mobile_light, value = "${keepable.size}") { downloadSheet = false; keepOnPhone(keepable) }
+                        SettingsRow("Everything downloaded", icon = R.drawable.ph_device_mobile, value = "${keepable.size}") { downloadSheet = false; keepOnPhone(keepable) }
                     }
                 }
                 if (done.isNotEmpty()) {
                     SettingsGroup(if (serverSide) "Remove from $serverName" else "Delete") {
                         val remove: (List<BackendUnit>) -> Unit = { if (serverSide) removeFromServer(it) else deleteDownloads(it) }
-                        SettingsRow("${doneWord.replaceFirstChar { it.uppercase() }} $plural", icon = R.drawable.ph_trash_light, value = "${readDone.size}") { downloadSheet = false; remove(readDone) }
+                        SettingsRow("${doneWord.replaceFirstChar { it.uppercase() }} $plural", icon = R.drawable.ph_trash, value = "${readDone.size}") { downloadSheet = false; remove(readDone) }
                         GroupDivider()
-                        SettingsRow("All $plural", icon = R.drawable.ph_trash_light, value = "${done.size}", danger = true) { downloadSheet = false; remove(done) }
+                        SettingsRow("All $plural", icon = R.drawable.ph_trash, value = "${done.size}", danger = true) { downloadSheet = false; remove(done) }
                     }
                 }
                 if (onPhone.isNotEmpty()) {
                     SettingsGroup("Remove from this phone") {
                         val phoneRead = onPhone.filter { progress[it.id]?.completed == true }
-                        SettingsRow("${doneWord.replaceFirstChar { it.uppercase() }} $plural", icon = R.drawable.ph_trash_light, value = "${phoneRead.size}") { downloadSheet = false; deleteDownloads(phoneRead) }
+                        SettingsRow("${doneWord.replaceFirstChar { it.uppercase() }} $plural", icon = R.drawable.ph_trash, value = "${phoneRead.size}") { downloadSheet = false; deleteDownloads(phoneRead) }
                         GroupDivider()
-                        SettingsRow("All $plural", icon = R.drawable.ph_trash_light, value = "${onPhone.size}", danger = true) { downloadSheet = false; deleteDownloads(onPhone) }
+                        SettingsRow("All $plural", icon = R.drawable.ph_trash, value = "${onPhone.size}", danger = true) { downloadSheet = false; deleteDownloads(onPhone) }
                     }
                 }
             }
@@ -710,7 +722,7 @@ fun MediaDetailScreen(
                     onCreate = { name -> scope.launch { repo.createFolder(name)?.let { repo.addToFolder(originId, mediaId, it) }; refreshLocal() } },
                 )
                 Box(Modifier.fillMaxWidth().height(1.dp).background(colors.borderDim))
-                SheetRow("Remove from library", selected = false, icon = R.drawable.ph_trash_light, danger = true) {
+                SheetRow("Remove from library", selected = false, icon = R.drawable.ph_trash, danger = true) {
                     scope.launch {
                         repo.removeFromLibrary(originId, mediaId)
                         state = state.copy(inLibrary = repo.isInLibrary(originId, mediaId))
@@ -795,7 +807,7 @@ private fun TopActions(onBack: () -> Unit, trailing: (@Composable () -> Unit)? =
         verticalAlignment = Alignment.CenterVertically,
         horizontalArrangement = Arrangement.spacedBy(MokuSpacing.Sp2),
     ) {
-        MokuHeaderAction(R.drawable.ph_arrow_left_light, "Back", onClick = onBack)
+        MokuHeaderAction(R.drawable.ph_arrow_left, "Back", onClick = onBack)
         Spacer(Modifier.weight(1f))
         trailing?.invoke()
     }
@@ -813,22 +825,22 @@ private fun Hero(
     onToggleLibrary: () -> Unit,
 ) {
     val colors = MokuTheme.colors
-    val coverShape = RoundedCornerShape(MokuRadius.Lg)
+    val coverShape = RoundedCornerShape(MokuRadius.Cover)
     Box(Modifier.fillMaxWidth()) {
         if (media.thumbnailUrl != null) {
             AsyncImage(
                 model = media.thumbnailUrl,
                 contentDescription = null,
-                modifier = Modifier.matchParentSize().blur(36.dp).alpha(0.4f),
+                modifier = Modifier.matchParentSize().blur(40.dp).alpha(0.6f),
                 contentScale = ContentScale.Crop,
             )
         }
-        Box(Modifier.matchParentSize().background(Brush.verticalGradient(listOf(colors.bgVoid.copy(alpha = 0.3f), colors.bgVoid))))
+        Box(Modifier.matchParentSize().background(Brush.verticalGradient(listOf(colors.bgVoid.copy(alpha = 0.25f), colors.bgVoid.copy(alpha = 0.7f), colors.bgVoid))))
         Column(Modifier.statusBarsPadding()) {
             TopActions(onBack = onBack) {
-                MokuHeaderAction(R.drawable.ph_arrows_clockwise_light, "Refresh", onClick = onRefresh)
+                MokuHeaderAction(R.drawable.ph_arrows_clockwise, "Refresh", onClick = onRefresh)
                 MokuHeaderAction(
-                    if (inLibrary) R.drawable.ph_bookmark_simple_fill else R.drawable.ph_bookmark_simple_light,
+                    if (inLibrary) R.drawable.ph_bookmark_simple_fill else R.drawable.ph_bookmark_simple,
                     if (inLibrary) "Library and folders" else "Add to library",
                     active = inLibrary,
                     onClick = onToggleLibrary,
@@ -838,25 +850,23 @@ private fun Hero(
                 Modifier.fillMaxWidth().padding(start = MokuSpacing.Sp4, end = MokuSpacing.Sp4, top = MokuSpacing.Sp1),
                 horizontalArrangement = Arrangement.spacedBy(MokuSpacing.Sp4),
             ) {
-                Box(Modifier.width(112.dp).height(168.dp).clip(coverShape).background(colors.bgRaised).border(1.dp, colors.borderDim, coverShape)) {
+                Box(Modifier.width(120.dp).height(180.dp).clip(coverShape).background(colors.bgRaised)) {
                     if (media.thumbnailUrl != null) {
                         AsyncImage(model = media.thumbnailUrl, contentDescription = media.title, modifier = Modifier.fillMaxSize(), contentScale = ContentScale.Crop)
                     }
                 }
-                Column(Modifier.weight(1f).height(168.dp), verticalArrangement = Arrangement.spacedBy(MokuSpacing.Sp2)) {
-                    Text(media.title, style = MokuText.heading, color = colors.textPrimary, maxLines = 4, overflow = TextOverflow.Ellipsis)
+                Column(Modifier.weight(1f).height(180.dp), verticalArrangement = Arrangement.spacedBy(6.dp)) {
+                    Text(media.title, style = MokuText.title.copy(fontSize = 20.sp, lineHeight = 25.sp), color = colors.textPrimary, maxLines = 4, overflow = TextOverflow.Ellipsis)
                     val people = (media.authors + media.artists).distinct()
                     if (people.isNotEmpty()) {
-                        Text(people.joinToString(", "), style = MokuText.meta, color = colors.textMuted, maxLines = 2, overflow = TextOverflow.Ellipsis)
+                        Text(people.joinToString(", "), style = MokuText.sub, color = colors.textMuted, maxLines = 2, overflow = TextOverflow.Ellipsis)
                     }
                     Spacer(Modifier.weight(1f))
-                    Row(horizontalArrangement = Arrangement.spacedBy(MokuSpacing.Sp1)) {
-                        media.status?.takeIf { it.isNotBlank() && !it.equals("unknown", ignoreCase = true) }?.let {
-                            Badge(it.replace('_', ' '), accent = it.uppercase().contains("ONGOING"))
-                        }
-                        Badge(media.contentType.name)
-                    }
-                    if (sourceName != null) Text(sourceName, style = MokuText.label, color = colors.textFaint, maxLines = 1)
+                    val facts = listOfNotNull(
+                        media.status?.takeIf { it.isNotBlank() && !it.equals("unknown", ignoreCase = true) }?.replace('_', ' ')?.lowercase()?.replaceFirstChar { it.uppercase() },
+                        sourceName,
+                    )
+                    if (facts.isNotEmpty()) Text(facts.joinToString(" · "), style = MokuText.sub, color = colors.textSecondary, maxLines = 1, overflow = TextOverflow.Ellipsis)
                     if (cachedAt != null && !refreshing) OfflineNote(cachedAt)
                 }
             }
@@ -864,32 +874,16 @@ private fun Hero(
     }
 }
 
-@Composable
-private fun Badge(text: String, accent: Boolean = false) {
-    val colors = MokuTheme.colors
-    val shape = RoundedCornerShape(MokuRadius.Sm)
-    Text(
-        text.uppercase(),
-        style = MokuText.label,
-        color = if (accent) colors.accentFg else colors.textMuted,
-        maxLines = 1,
-        modifier = Modifier
-            .clip(shape)
-            .background(if (accent) colors.accentMuted else colors.bgRaised)
-            .border(1.dp, if (accent) colors.accentDim else colors.borderDim, shape)
-            .padding(horizontal = 7.dp, vertical = 3.dp),
-    )
-}
+
 
 @Composable
 private fun Tag(text: String) {
     val colors = MokuTheme.colors
-    val shape = RoundedCornerShape(MokuRadius.Sm)
     Text(
         text,
-        style = MokuText.label,
-        color = colors.textMuted,
-        modifier = Modifier.clip(shape).background(colors.bgRaised).border(1.dp, colors.borderDim, shape).padding(horizontal = 7.dp, vertical = 3.dp),
+        style = MokuText.sub,
+        color = colors.textSecondary,
+        modifier = Modifier.clip(CircleShape).background(colors.bgRaised).padding(horizontal = 12.dp, vertical = 6.dp),
     )
 }
 
@@ -898,30 +892,27 @@ private fun PrimaryButton(text: String, modifier: Modifier = Modifier, enabled: 
     val colors = MokuTheme.colors
     Row(
         modifier
-            .height(44.dp)
-            .pressable(RoundedCornerShape(MokuRadius.Md), enabled = enabled, onClick = onClick)
+            .height(50.dp)
+            .pressable(CircleShape, enabled = enabled, pressedScale = 0.97f, onClick = onClick)
             .background(if (enabled) colors.accent else colors.bgRaised)
-            .padding(horizontal = MokuSpacing.Sp4),
+            .padding(horizontal = MokuSpacing.Sp5),
         verticalAlignment = Alignment.CenterVertically,
         horizontalArrangement = Arrangement.spacedBy(MokuSpacing.Sp2, Alignment.CenterHorizontally),
     ) {
-        val fg = if (enabled) colors.bgVoid else colors.textFaint
-        Icon(painterResource(R.drawable.ph_play_fill), contentDescription = null, tint = fg, modifier = Modifier.size(14.dp))
-        Text(text, style = MokuText.sub, color = fg, maxLines = 1, overflow = TextOverflow.Ellipsis)
+        val fg = if (enabled) colors.accentContrast else colors.textFaint
+        Icon(painterResource(R.drawable.ph_play_fill), contentDescription = null, tint = fg, modifier = Modifier.size(16.dp))
+        Text(text, style = MokuText.button, color = fg, maxLines = 1, overflow = TextOverflow.Ellipsis)
     }
 }
 
 @Composable
 private fun SquareButton(@DrawableRes icon: Int, label: String, active: Boolean = false, onClick: () -> Unit) {
     val colors = MokuTheme.colors
-    val shape = RoundedCornerShape(MokuRadius.Md)
     Box(
-        Modifier.pressable(shape, onClick = onClick).size(44.dp)
-            .background(if (active) colors.accentDim else colors.bgRaised)
-            .border(1.dp, if (active) colors.accent.copy(alpha = 0.5f) else colors.borderBase, shape),
+        Modifier.size(50.dp).pressable(CircleShape, pressedScale = 0.92f, onClick = onClick).background(if (active) colors.textPrimary else colors.bgRaised),
         contentAlignment = Alignment.Center,
     ) {
-        Icon(painterResource(icon), contentDescription = label, tint = if (active) colors.accentFg else colors.textSecondary, modifier = Modifier.size(18.dp))
+        Icon(painterResource(icon), contentDescription = label, tint = if (active) colors.bgBase else colors.textSecondary, modifier = Modifier.size(20.dp))
     }
 }
 
@@ -930,12 +921,12 @@ private fun SmallIcon(@DrawableRes icon: Int, label: String, active: Boolean = f
     val colors = MokuTheme.colors
     Box(
         Modifier
-            .size(32.dp)
-            .pressable(RoundedCornerShape(MokuRadius.Md), onClick = onClick)
-            .background(if (active) colors.accentMuted else androidx.compose.ui.graphics.Color.Transparent),
+            .size(38.dp)
+            .pressable(CircleShape, onClick = onClick)
+            .background(if (active) colors.textPrimary else androidx.compose.ui.graphics.Color.Transparent),
         contentAlignment = Alignment.Center,
     ) {
-        Icon(painterResource(icon), contentDescription = label, tint = if (active) colors.accentFg else colors.textMuted, modifier = Modifier.size(16.dp))
+        Icon(painterResource(icon), contentDescription = label, tint = if (active) colors.bgBase else colors.textSecondary, modifier = Modifier.size(19.dp))
     }
 }
 
@@ -965,79 +956,64 @@ private fun UnitRow(
                     onClick = onClick,
                     onLongClick = { haptics.performHapticFeedback(HapticFeedbackType.LongPress); onLongClick() },
                 )
-                .padding(start = MokuSpacing.Sp4, end = MokuSpacing.Sp2, top = 10.dp, bottom = 10.dp),
+                .padding(start = MokuSpacing.Sp4, end = MokuSpacing.Sp3, top = 12.dp, bottom = 12.dp),
             verticalAlignment = Alignment.CenterVertically,
             horizontalArrangement = Arrangement.spacedBy(MokuSpacing.Sp3),
         ) {
             if (selecting) {
                 Icon(
-                    painterResource(if (selected) R.drawable.ph_check_square_fill else R.drawable.ph_square_light),
+                    painterResource(if (selected) R.drawable.ph_check_square_fill else R.drawable.ph_square),
                     contentDescription = if (selected) "Selected" else "Not selected",
                     tint = if (selected) colors.accentFg else colors.textFaint,
                     modifier = Modifier.size(18.dp),
                 )
             }
             val n = unit.num()
-            Text(
-                n?.let { "${word.take(2)}. ${formatNumber(it)}" } ?: "—",
-                style = MokuText.sub,
-                color = if (read) colors.textFaint else colors.textPrimary,
-                maxLines = 1,
-                modifier = Modifier.width(72.dp),
-            )
-            Column(Modifier.weight(1f).alpha(if (read) 0.5f else 1f), verticalArrangement = Arrangement.spacedBy(3.dp)) {
-                val shownTitle = if (n == null) unit.title.orEmpty() else title
-                if (shownTitle.isNotBlank()) {
-                    Text(shownTitle, style = MokuText.caption.copy(fontSize = 13.sp), color = colors.textSecondary, maxLines = 1, overflow = TextOverflow.Ellipsis)
-                }
+            Column(Modifier.weight(1f).alpha(if (read) 0.45f else 1f), verticalArrangement = Arrangement.spacedBy(3.dp)) {
+                val number = n?.let { "$word ${formatNumber(it)}" }
+                val heading = listOfNotNull(number, title.takeIf { n != null && it.isNotBlank() }).joinToString(" · ").ifBlank { unit.title.orEmpty().ifBlank { "—" } }
+                Text(heading, style = MokuText.rowTitle, color = colors.textPrimary, maxLines = 1, overflow = TextOverflow.Ellipsis)
                 val meta = listOfNotNull(
                     unit.uploadedAt?.takeIf { it > 0 }?.let { DATE.format(Date(it)) },
                     unit.group().takeIf { it.isNotBlank() },
                 )
                 if (meta.isNotEmpty()) {
-                    Text(
-                        meta.joinToString(" · "),
-                        style = if (shownTitle.isBlank()) MokuText.meta else MokuText.label,
-                        color = if (shownTitle.isBlank()) colors.textMuted else colors.textFaint,
-                        maxLines = 1,
-                        overflow = TextOverflow.Ellipsis,
-                    )
+                    Text(meta.joinToString(" · "), style = MokuText.sub, color = colors.textMuted, maxLines = 1, overflow = TextOverflow.Ellipsis)
                 }
             }
             when {
                 read -> Icon(painterResource(R.drawable.ph_check_bold), contentDescription = "Finished", tint = colors.textFaint, modifier = Modifier.size(12.dp))
-                progress != null && progress.progress > 0f -> Text("${(progress.progress * 100).toInt()}%", style = MokuText.label, color = colors.accentFg)
+                progress != null && progress.progress > 0f -> Text("${(progress.progress * 100).toInt()}%", style = MokuText.sub, color = colors.accent)
             }
-            if (onPhone) Icon(painterResource(R.drawable.ph_device_mobile_light), contentDescription = "Kept on this phone", tint = colors.textFaint, modifier = Modifier.size(14.dp))
+            if (onPhone) Icon(painterResource(R.drawable.ph_device_mobile), contentDescription = "Kept on this phone", tint = colors.textFaint, modifier = Modifier.size(14.dp))
             if (!selecting) DownloadIndicator(download, onDownloadTap)
         }
-        Box(Modifier.fillMaxWidth().padding(start = MokuSpacing.Sp4).height(1.dp).background(colors.borderDim))
+        Box(Modifier.fillMaxWidth().padding(horizontal = MokuSpacing.Sp4).height(1.dp).background(colors.borderDim.copy(alpha = 0.5f)))
     }
 }
 
 @Composable
 private fun DownloadIndicator(status: DownloadStatus?, onClick: () -> Unit) {
     val colors = MokuTheme.colors
-    val shape = RoundedCornerShape(MokuRadius.Md)
-    val base = Modifier.size(32.dp).clip(shape)
+    val base = Modifier.size(38.dp).clip(CircleShape)
     when (status) {
         DownloadStatus.DONE -> Box(
-            base.background(colors.accentMuted).border(1.dp, colors.accentDim, shape).clickable(onClick = onClick),
+            base.clickable(onClick = onClick),
             contentAlignment = Alignment.Center,
         ) {
-            Icon(painterResource(R.drawable.ph_check_bold), contentDescription = "Downloaded", tint = colors.accentFg, modifier = Modifier.size(13.dp))
+            Icon(painterResource(R.drawable.ph_check_circle_fill), contentDescription = "Downloaded", tint = colors.accent, modifier = Modifier.size(20.dp))
         }
         DownloadStatus.DOWNLOADING -> Box(base.clickable(onClick = onClick), contentAlignment = Alignment.Center) {
             CircularProgressIndicator(color = colors.accent, strokeWidth = 1.5.dp, modifier = Modifier.size(14.dp))
         }
         DownloadStatus.QUEUED -> Box(base.clickable(onClick = onClick), contentAlignment = Alignment.Center) {
-            Icon(painterResource(R.drawable.ph_clock_light), contentDescription = "Queued", tint = colors.textMuted, modifier = Modifier.size(16.dp))
+            Icon(painterResource(R.drawable.ph_clock), contentDescription = "Queued", tint = colors.textMuted, modifier = Modifier.size(16.dp))
         }
         DownloadStatus.FAILED -> Box(base.clickable(onClick = onClick), contentAlignment = Alignment.Center) {
-            Icon(painterResource(R.drawable.ph_warning_circle_light), contentDescription = "Download failed, tap to retry", tint = Danger, modifier = Modifier.size(16.dp))
+            Icon(painterResource(R.drawable.ph_warning_circle), contentDescription = "Download failed, tap to retry", tint = Danger, modifier = Modifier.size(16.dp))
         }
         null -> Box(base.clickable(onClick = onClick), contentAlignment = Alignment.Center) {
-            Icon(painterResource(R.drawable.ph_download_simple_light), contentDescription = "Download", tint = colors.textFaint, modifier = Modifier.size(16.dp))
+            Icon(painterResource(R.drawable.ph_download_simple), contentDescription = "Download", tint = colors.textMuted, modifier = Modifier.size(19.dp))
         }
     }
 }
@@ -1056,26 +1032,24 @@ private fun SelectionBar(
     onClose: () -> Unit,
 ) {
     val colors = MokuTheme.colors
-    val shape = RoundedCornerShape(MokuRadius.Xxl)
     Row(
         modifier
             .navigationBarsPadding()
             .padding(MokuSpacing.Sp3)
             .fillMaxWidth()
-            .clip(shape)
-            .background(colors.bgRaised)
-            .border(1.dp, colors.borderBase, shape)
+            .clip(CircleShape)
+            .background(colors.bgSubtle)
             .padding(horizontal = MokuSpacing.Sp2, vertical = 6.dp),
         verticalAlignment = Alignment.CenterVertically,
     ) {
-        SmallIcon(R.drawable.ph_x_light, "Clear selection", onClick = onClose)
+        SmallIcon(R.drawable.ph_x, "Clear selection", onClick = onClose)
         Text("$count", style = MokuText.value, color = colors.textPrimary, modifier = Modifier.padding(horizontal = MokuSpacing.Sp2).weight(1f))
-        SmallIcon(R.drawable.ph_list_checks_light, "Select all", onClick = onSelectAll)
-        SmallIcon(R.drawable.ph_eye_light, "Mark $doneWord", onClick = onRead)
-        SmallIcon(R.drawable.ph_eye_slash_light, "Mark un$doneWord", onClick = onUnread)
-        SmallIcon(R.drawable.ph_download_simple_light, "Download", onClick = onDownload)
-        if (onKeep != null) SmallIcon(R.drawable.ph_device_mobile_light, "Keep on this phone", onClick = onKeep)
-        SmallIcon(R.drawable.ph_trash_light, "Delete downloads", onClick = onDelete)
+        SmallIcon(R.drawable.ph_list_checks, "Select all", onClick = onSelectAll)
+        SmallIcon(R.drawable.ph_eye, "Mark $doneWord", onClick = onRead)
+        SmallIcon(R.drawable.ph_eye_slash, "Mark un$doneWord", onClick = onUnread)
+        SmallIcon(R.drawable.ph_download_simple, "Download", onClick = onDownload)
+        if (onKeep != null) SmallIcon(R.drawable.ph_device_mobile, "Keep on this phone", onClick = onKeep)
+        SmallIcon(R.drawable.ph_trash, "Delete downloads", onClick = onDelete)
     }
 }
 
@@ -1083,7 +1057,7 @@ private fun SelectionBar(
 private fun OfflineNote(cachedAt: Long) {
     val colors = MokuTheme.colors
     Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(4.dp)) {
-        Icon(painterResource(R.drawable.ph_cloud_slash_light), contentDescription = null, tint = colors.textFaint, modifier = Modifier.size(12.dp))
+        Icon(painterResource(R.drawable.ph_cloud_slash), contentDescription = null, tint = colors.textFaint, modifier = Modifier.size(12.dp))
         Text("Offline · saved ${relativeAge(cachedAt)}", style = MokuText.label, color = colors.textFaint, maxLines = 1)
     }
 }

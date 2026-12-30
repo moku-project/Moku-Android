@@ -1,5 +1,6 @@
 package dev.moku.mobile.ui.components
 
+import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.animation.AnimatedVisibility
 import androidx.compose.animation.fadeIn
 import androidx.compose.animation.fadeOut
@@ -74,14 +75,14 @@ fun MokuToastHost(bottomPadding: Dp, modifier: Modifier = Modifier) {
         ) {
             val m = last ?: return@AnimatedVisibility
             val colors = MokuTheme.colors
-            val shape = RoundedCornerShape(MokuRadius.Xl)
+            val shape = RoundedCornerShape(24.dp)
             Row(
                 Modifier
                     .padding(horizontal = MokuSpacing.Sp4)
                     .widthIn(max = 480.dp)
                     .shadow(12.dp, shape, ambientColor = colors.bgVoid, spotColor = colors.bgVoid)
                     .background(colors.bgOverlay, shape)
-                    .border(1.dp, colors.borderBase, shape)
+                    .border(1.dp, colors.borderDim, shape)
                     .pointerInput(m.id) { detectVerticalDragGestures { _, drag -> if (drag > 6) MokuToast.dismiss(m.id) } }
                     .padding(start = MokuSpacing.Sp4, end = if (m.action != null) MokuSpacing.Sp1 else MokuSpacing.Sp4)
                     .padding(vertical = if (m.action != null) MokuSpacing.Sp1 else MokuSpacing.Sp3),
@@ -92,10 +93,10 @@ fun MokuToastHost(bottomPadding: Dp, modifier: Modifier = Modifier) {
                 if (m.action != null) {
                     Text(
                         m.action,
-                        style = MokuText.label,
-                        color = colors.accentFg,
+                        style = MokuText.chip.copy(fontWeight = androidx.compose.ui.text.font.FontWeight.SemiBold),
+                        color = colors.textPrimary,
                         modifier = Modifier
-                            .pressable(RoundedCornerShape(MokuRadius.Lg)) { haptics.click(); m.onAction?.invoke(); MokuToast.dismiss(m.id) }
+                            .pressable(CircleShape) { haptics.click(); m.onAction?.invoke(); MokuToast.dismiss(m.id) }
                             .padding(horizontal = MokuSpacing.Sp3, vertical = MokuSpacing.Sp2 + 2.dp),
                     )
                 }

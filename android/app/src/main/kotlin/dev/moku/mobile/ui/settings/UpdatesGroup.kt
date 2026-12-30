@@ -45,7 +45,7 @@ private fun UpdatesGroup() {
 
     if (!AppUpdater.enabled) {
         SettingsGroup("Updates", footer = "Debug builds install as a separate app and don't update themselves.") {
-            SettingsRow("Updates are off", icon = R.drawable.ph_arrows_clockwise_light, subtitle = "Moku Debug ${BuildConfig.VERSION_NAME}")
+            SettingsRow("Updates are off", icon = R.drawable.ph_arrows_clockwise, subtitle = "Moku Debug ${BuildConfig.VERSION_NAME}")
         }
         return
     }
@@ -61,7 +61,7 @@ private fun UpdatesGroup() {
         if (r == null) {
             SettingsRow(
                 "Check for updates",
-                icon = R.drawable.ph_arrows_clockwise_light,
+                icon = R.drawable.ph_arrows_clockwise,
                 subtitle = when (val s = state) {
                     UpdateState.Checking -> "Checking…"
                     is UpdateState.Failed -> s.message
@@ -100,7 +100,7 @@ private fun UpdatesGroup() {
         }
         if (r.pageUrl.isNotBlank()) {
             GroupDivider()
-            SettingsRow("Release notes", icon = R.drawable.ph_arrow_square_out_light, chevron = true) {
+            SettingsRow("Release notes", icon = R.drawable.ph_arrow_square_out, chevron = true) {
                 context.startActivity(Intent(Intent.ACTION_VIEW, Uri.parse(r.pageUrl)))
             }
         }

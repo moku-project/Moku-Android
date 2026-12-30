@@ -180,13 +180,13 @@ internal fun NovelReaderScreen(
         }
 
         ReaderTopBar(chrome, nav.title, nav.unitLabel, nav.onBack, Modifier.align(Alignment.TopCenter)) {
-            if (strip.chunks.any { it.unitId == position.first && it.offline }) Text("OFFLINE", style = MokuText.label, color = colors.accent)
+            if (strip.chunks.any { it.unitId == position.first && it.offline }) Text("Offline", style = MokuText.label, color = colors.accent)
             Text("${(position.second * 100).roundToInt()}%", style = MokuText.sub, color = colors.textMuted)
-            ChromeButton(R.drawable.ph_text_aa_light, "Text options") { settings = true }
+            ChromeButton(R.drawable.ph_text_aa, "Text options") { settings = true }
         }
 
         ReaderBottomBar(chrome, Modifier.align(Alignment.BottomCenter)) {
-            NavGhostButton(R.drawable.ph_arrow_left_light, "Previous chapter", enabled = nav.prev != null, onClick = nav.onPrev)
+            NavGhostButton(R.drawable.ph_arrow_left, "Previous chapter", enabled = nav.prev != null, onClick = nav.onPrev)
             ThinSlider(position.second, Modifier.weight(1f)) { f, _ ->
                 val chunkIdx = strip.chunks.indexOfFirst { it.unitId == position.first }.coerceAtLeast(0)
                 val size = strip.chunks[chunkIdx].items.size
@@ -194,7 +194,7 @@ internal fun NovelReaderScreen(
                 val target = entries.indexOfFirst { it is StripEntry.Item && it.chunk == chunkIdx && it.local == local }
                 if (target >= 0) scope.launch { listState.scrollToItem(target + if (strip.prepending) 1 else 0) }
             }
-            NavGhostButton(R.drawable.ph_arrow_right_light, "Next chapter", enabled = nav.next != null, onClick = nav.onNext)
+            NavGhostButton(R.drawable.ph_arrow_right, "Next chapter", enabled = nav.next != null, onClick = nav.onNext)
         }
     }
 
@@ -300,8 +300,8 @@ private fun Stepper(label: String, value: String, onMinus: () -> Unit, onPlus: (
     val colors = MokuTheme.colors
     Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(MokuSpacing.Sp2)) {
         Text(label, style = MokuText.body, color = colors.textSecondary, modifier = Modifier.weight(1f))
-        ChromeButton(R.drawable.ph_minus_light, "Decrease $label", size = 34.dp, onClick = onMinus)
+        ChromeButton(R.drawable.ph_minus, "Decrease $label", size = 34.dp, onClick = onMinus)
         Text(value, style = MokuText.value, color = colors.textPrimary, textAlign = TextAlign.Center, modifier = Modifier.width(44.dp))
-        ChromeButton(R.drawable.ph_plus_light, "Increase $label", size = 34.dp, onClick = onPlus)
+        ChromeButton(R.drawable.ph_plus, "Increase $label", size = 34.dp, onClick = onPlus)
     }
 }

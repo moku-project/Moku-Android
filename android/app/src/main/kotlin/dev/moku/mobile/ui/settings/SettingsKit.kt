@@ -1,5 +1,8 @@
 package dev.moku.mobile.ui.settings
 
+import androidx.compose.foundation.shape.CircleShape
+import dev.moku.mobile.ui.components.MokuMotion
+import dev.moku.mobile.ui.theme.accentContrast
 import dev.moku.mobile.ui.components.rememberReselectListState
 import androidx.annotation.DrawableRes
 import androidx.compose.animation.animateColorAsState
@@ -104,80 +107,31 @@ fun <T> LazyListScope.settingsGroupItems(
 @Composable
 private fun GroupSegment(first: Boolean, last: Boolean, content: @Composable ColumnScope.() -> Unit) {
     val colors = MokuTheme.colors
-    val radius = MokuRadius.Xl
+    val radius = MokuRadius.Group
     val top = if (first) radius else 0.dp
     val bottom = if (last) radius else 0.dp
     val shape = RoundedCornerShape(topStart = top, topEnd = top, bottomStart = bottom, bottomEnd = bottom)
-    Column(
-        Modifier
-            .fillMaxWidth()
-            .clip(shape)
-            .background(colors.bgSurface)
-            .drawWithContent {
-                drawContent()
-                drawSegmentBorder(first, last, radius.toPx(), 1.dp.toPx(), colors.borderDim)
-            },
-        content = content,
-    )
-}
-
-/** Outline of one slice of a card: sides always, top/bottom edges only on the ends. */
-private fun DrawScope.drawSegmentBorder(first: Boolean, last: Boolean, radius: Float, stroke: Float, color: Color) {
-    val s = stroke / 2
-    val r = (radius - s).coerceAtLeast(0f)
-    val w = size.width
-    val h = size.height
-    val path = Path().apply {
-        moveTo(s, if (last) h - s - r else h)
-        lineTo(s, if (first) s + r else 0f)
-        if (first) {
-            arcTo(Rect(s, s, s + 2 * r, s + 2 * r), 180f, 90f, false)
-            lineTo(w - s - r, s)
-            arcTo(Rect(w - s - 2 * r, s, w - s, s + 2 * r), 270f, 90f, false)
-        } else {
-            moveTo(w - s, 0f)
-        }
-        lineTo(w - s, if (last) h - s - r else h)
-        if (last) {
-            arcTo(Rect(w - s - 2 * r, h - s - 2 * r, w - s, h - s), 0f, 90f, false)
-            lineTo(s + r, h - s)
-            arcTo(Rect(s, h - s - 2 * r, s + 2 * r, h - s), 90f, 90f, false)
-        }
-    }
-    drawPath(path, color, style = Stroke(width = stroke))
+    Column(Modifier.fillMaxWidth().clip(shape).background(colors.bgRaised), content = content)
 }
 
 @Composable
 fun SettingsGroup(label: String? = null, footer: String? = null, content: @Composable ColumnScope.() -> Unit) {
     val colors = MokuTheme.colors
-    val shape = RoundedCornerShape(MokuRadius.Xl)
     Column(verticalArrangement = Arrangement.spacedBy(MokuSpacing.Sp2)) {
-        if (label != null) MokuSectionLabel(label, Modifier.padding(horizontal = 2.dp))
-        Column(
-            Modifier
-                .fillMaxWidth()
-                .clip(shape)
-                .background(colors.bgSurface)
-                .border(1.dp, colors.borderDim, shape),
-            content = content,
-        )
-        if (footer != null) Text(footer, style = MokuText.meta, color = colors.textFaint, modifier = Modifier.padding(horizontal = 2.dp))
+        if (label != null) MokuSectionLabel(label, Modifier.padding(horizontal = MokuSpacing.Sp1))
+        Column(Modifier.fillMaxWidth().clip(RoundedCornerShape(MokuRadius.Group)).background(colors.bgRaised), content = content)
+        if (footer != null) Text(footer, style = MokuText.meta, color = colors.textMuted, modifier = Modifier.padding(horizontal = MokuSpacing.Sp1))
     }
 }
 
 @Composable
 fun GroupDivider() {
-    Box(Modifier.fillMaxWidth().padding(start = 58.dp).height(1.dp).background(MokuTheme.colors.borderDim))
+    Box(Modifier.fillMaxWidth().padding(start = 52.dp).height(1.dp).background(MokuTheme.colors.borderDim.copy(alpha = 0.6f)))
 }
 
 @Composable
-fun IconTile(@DrawableRes icon: Int, tint: Color = MokuTheme.colors.textMuted, background: Color = MokuTheme.colors.bgOverlay) {
-    Box(
-        Modifier.size(30.dp).clip(RoundedCornerShape(MokuRadius.Md)).background(background),
-        contentAlignment = Alignment.Center,
-    ) {
-        Icon(painterResource(icon), contentDescription = null, tint = tint, modifier = Modifier.size(16.dp))
-    }
+fun IconTile(@DrawableRes icon: Int, tint: Color = MokuTheme.colors.textSecondary) {
+    Icon(painterResource(icon), contentDescription = null, tint = tint, modifier = Modifier.size(22.dp))
 }
 
 @Composable
@@ -196,23 +150,23 @@ fun SettingsRow(
     Row(
         Modifier
             .fillMaxWidth()
-            .heightIn(min = 56.dp)
+            .heightIn(min = 54.dp)
             .let { if (onClick != null) it.clickable(onClick = onClick) else it }
-            .padding(horizontal = MokuSpacing.Sp4 - 2.dp, vertical = 10.dp),
+            .padding(horizontal = MokuSpacing.Sp4, vertical = 11.dp),
         verticalAlignment = Alignment.CenterVertically,
-        horizontalArrangement = Arrangement.spacedBy(MokuSpacing.Sp3),
+        horizontalArrangement = Arrangement.spacedBy(14.dp),
     ) {
         when {
             leading != null -> leading()
-            icon != null -> IconTile(icon, tint = if (danger) Danger else colors.textMuted, background = if (danger) Danger.copy(alpha = 0.12f) else colors.bgOverlay)
+            icon != null -> IconTile(icon, tint = if (danger) Danger else colors.textSecondary)
         }
         Column(Modifier.weight(1f), verticalArrangement = Arrangement.spacedBy(2.dp)) {
-            Text(title, style = MokuText.body, color = if (danger) Danger else colors.textPrimary, maxLines = 1, overflow = TextOverflow.Ellipsis)
-            if (subtitle != null) Text(subtitle, style = MokuText.meta, color = colors.textMuted, maxLines = 2, overflow = TextOverflow.Ellipsis)
+            Text(title, style = MokuText.rowTitle, color = if (danger) Danger else colors.textPrimary, maxLines = 1, overflow = TextOverflow.Ellipsis)
+            if (subtitle != null) Text(subtitle, style = MokuText.sub, color = colors.textMuted, maxLines = 2, overflow = TextOverflow.Ellipsis)
         }
         if (value != null) Text(value, style = MokuText.sub, color = colors.textMuted, maxLines = 1)
         trailing?.invoke()
-        if (chevron) Icon(painterResource(R.drawable.ph_caret_right_bold), contentDescription = null, tint = colors.textFaint, modifier = Modifier.size(12.dp))
+        if (chevron) Icon(painterResource(R.drawable.ph_caret_right_bold), contentDescription = null, tint = colors.textFaint, modifier = Modifier.size(13.dp))
     }
 }
 
@@ -231,45 +185,39 @@ fun SettingsToggleRow(
 @Composable
 fun MokuSwitch(checked: Boolean) {
     val colors = MokuTheme.colors
-    val track by animateColorAsState(if (checked) colors.accentDim else colors.bgOverlay, label = "track")
-    val edge by animateColorAsState(if (checked) colors.accent else colors.borderBase, label = "edge")
-    val thumb by animateColorAsState(if (checked) colors.accentBright else colors.textFaint, label = "thumb")
-    val offset by animateDpAsState(if (checked) 18.dp else 0.dp, spring(dampingRatio = 0.6f, stiffness = 700f), label = "offset")
-    val shape = RoundedCornerShape(MokuRadius.Lg)
+    val track by animateColorAsState(if (checked) colors.accent else colors.borderStrong, MokuMotion.move(), label = "track")
+    val offset by animateDpAsState(if (checked) 18.dp else 0.dp, spring(dampingRatio = 0.7f, stiffness = 800f), label = "offset")
     Box(
         Modifier
-            .width(42.dp)
-            .height(24.dp)
-            .clip(shape)
+            .width(44.dp)
+            .height(26.dp)
+            .clip(CircleShape)
             .background(track)
-            .border(1.dp, edge, shape)
             .padding(3.dp),
     ) {
-        Box(Modifier.offset(x = offset).size(18.dp).clip(RoundedCornerShape(MokuRadius.Md)).background(thumb))
+        Box(Modifier.offset(x = offset).size(20.dp).clip(CircleShape).background(Color.White))
     }
 }
 
 @Composable
 fun ActionChip(text: String, @DrawableRes icon: Int? = null, accent: Boolean = false, danger: Boolean = false, onClick: () -> Unit) {
     val colors = MokuTheme.colors
-    val shape = RoundedCornerShape(MokuRadius.Md)
-    val (bg, edge, fg) = when {
-        danger -> Triple(Danger.copy(alpha = 0.12f), Danger.copy(alpha = 0.4f), Danger)
-        accent -> Triple(colors.accentMuted, colors.accentDim, colors.accentFg)
-        else -> Triple(colors.bgRaised, colors.borderDim, colors.textMuted)
+    val (bg, fg) = when {
+        danger -> Danger.copy(alpha = 0.14f) to Danger
+        accent -> colors.accentMuted to colors.accentFg
+        else -> colors.bgSubtle to colors.textPrimary
     }
     Row(
         Modifier
-            .height(32.dp)
-            .pressable(shape, pressedScale = 0.94f, onClick = onClick)
+            .height(36.dp)
+            .pressable(CircleShape, pressedScale = 0.94f, onClick = onClick)
             .background(bg)
-            .border(1.dp, edge, shape)
-            .padding(horizontal = 12.dp),
+            .padding(horizontal = 14.dp),
         verticalAlignment = Alignment.CenterVertically,
         horizontalArrangement = Arrangement.spacedBy(6.dp),
     ) {
-        if (icon != null) Icon(painterResource(icon), contentDescription = null, tint = fg, modifier = Modifier.size(13.dp))
-        Text(text, style = MokuText.meta, color = fg, maxLines = 1)
+        if (icon != null) Icon(painterResource(icon), contentDescription = null, tint = fg, modifier = Modifier.size(15.dp))
+        Text(text, style = MokuText.chip, color = fg, maxLines = 1)
     }
 }
 
@@ -286,13 +234,12 @@ fun TextInput(
 ) {
     val colors = MokuTheme.colors
     val shape = RoundedCornerShape(MokuRadius.Lg)
-    val style = if (mono) MokuText.sub else MokuText.body
+    val style = if (mono) MokuText.mono else MokuText.body
     Box(
         modifier
-            .height(42.dp)
+            .height(46.dp)
             .clip(shape)
-            .background(colors.bgRaised)
-            .border(1.dp, colors.borderDim, shape)
+            .background(colors.bgSubtle)
             .padding(horizontal = MokuSpacing.Sp3),
         contentAlignment = Alignment.CenterStart,
     ) {

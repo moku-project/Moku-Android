@@ -185,12 +185,12 @@ fun ReaderScreen(originId: String, mediaId: String, unitId: String, onBack: () -
             Text("Loading ${nav.short(current) ?: word.lowercase()}", style = MokuText.sub, color = Color.White.copy(alpha = 0.6f))
         }
         is ReaderState.Error -> StatusScreen(nav) {
-            Icon(painterResource(R.drawable.ph_warning_circle_light), contentDescription = null, tint = Color.White.copy(alpha = 0.7f), modifier = Modifier.size(30.dp))
+            Icon(painterResource(R.drawable.ph_warning_circle), contentDescription = null, tint = Color.White.copy(alpha = 0.7f), modifier = Modifier.size(30.dp))
             Text("Couldn't load this ${word.lowercase()}", style = MokuText.heading, color = Color.White)
             Text(s.message, style = MokuText.meta, color = Color.White.copy(alpha = 0.55f), textAlign = TextAlign.Center)
             Row(Modifier.padding(top = MokuSpacing.Sp2), horizontalArrangement = Arrangement.spacedBy(MokuSpacing.Sp2)) {
                 ActionChip("Back", onClick = onBack)
-                ActionChip("Retry", icon = R.drawable.ph_arrow_clockwise_light, accent = true) { attempt++ }
+                ActionChip("Retry", icon = R.drawable.ph_arrow_clockwise, accent = true) { attempt++ }
             }
         }
         is ReaderState.Ready -> key(s.loaded.unitId) {

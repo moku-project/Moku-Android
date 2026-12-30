@@ -91,7 +91,7 @@ fun SkeletonRows(count: Int = 6, modifier: Modifier = Modifier, leading: Dp = 30
     val colors = MokuTheme.colors
     val shape = RoundedCornerShape(MokuRadius.Xl)
     SkeletonGroup {
-        Column(modifier.fillMaxWidth().clip(shape).background(colors.bgSurface).border(1.dp, colors.borderDim, shape)) {
+        Column(modifier.fillMaxWidth().clip(shape).background(colors.bgRaised)) {
             repeat(count) { i ->
                 Row(
                     Modifier.fillMaxWidth().padding(horizontal = MokuSpacing.Sp4 - 2.dp, vertical = 14.dp),

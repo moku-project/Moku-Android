@@ -31,18 +31,27 @@ val MokuTypography = Typography(
     bodyMedium = TextStyle(fontFamily = MokuSansFamily, fontWeight = FontWeight.Normal, fontSize = 14.sp, lineHeight = 20.sp),
     bodySmall = TextStyle(fontFamily = MokuSansFamily, fontWeight = FontWeight.Normal, fontSize = 12.sp, lineHeight = 16.sp),
     labelLarge = TextStyle(fontFamily = MokuSansFamily, fontWeight = FontWeight.Medium, fontSize = 14.sp, lineHeight = 18.sp),
-    labelMedium = TextStyle(fontFamily = MokuMonoFamily, fontWeight = FontWeight.Medium, fontSize = 12.sp, lineHeight = 16.sp),
-    labelSmall = TextStyle(fontFamily = MokuMonoFamily, fontWeight = FontWeight.Medium, fontSize = 11.sp, lineHeight = 14.sp),
+    labelMedium = TextStyle(fontFamily = MokuSansFamily, fontWeight = FontWeight.Medium, fontSize = 12.sp, lineHeight = 16.sp),
+    labelSmall = TextStyle(fontFamily = MokuSansFamily, fontWeight = FontWeight.Medium, fontSize = 11.sp, lineHeight = 14.sp),
 )
 
 object MokuText {
-    val title = TextStyle(fontFamily = MokuSansFamily, fontWeight = FontWeight.SemiBold, fontSize = 20.sp, lineHeight = 24.sp, letterSpacing = (-0.02).em)
+    val title = TextStyle(fontFamily = MokuSansFamily, fontWeight = FontWeight.SemiBold, fontSize = 22.sp, lineHeight = 28.sp, letterSpacing = (-0.02).em)
     val heading = TextStyle(fontFamily = MokuSansFamily, fontWeight = FontWeight.SemiBold, fontSize = 17.sp, lineHeight = 22.sp, letterSpacing = (-0.01).em)
     val body = TextStyle(fontFamily = MokuSansFamily, fontWeight = FontWeight.Medium, fontSize = 14.sp, lineHeight = 19.sp)
     val caption = TextStyle(fontFamily = MokuSansFamily, fontWeight = FontWeight.Normal, fontSize = 12.sp, lineHeight = 16.sp)
-    val label = TextStyle(fontFamily = MokuMonoFamily, fontWeight = FontWeight.Normal, fontSize = 10.sp, lineHeight = 12.sp, letterSpacing = 0.06.em)
-    val meta = TextStyle(fontFamily = MokuMonoFamily, fontWeight = FontWeight.Normal, fontSize = 11.sp, lineHeight = 15.sp, letterSpacing = 0.01.em)
-    val sub = TextStyle(fontFamily = MokuMonoFamily, fontWeight = FontWeight.Normal, fontSize = 12.sp, lineHeight = 16.sp, letterSpacing = 0.01.em)
+    val label = TextStyle(fontFamily = MokuSansFamily, fontWeight = FontWeight.Medium, fontSize = 13.sp, lineHeight = 18.sp)
+    val meta = TextStyle(fontFamily = MokuSansFamily, fontWeight = FontWeight.Normal, fontSize = 12.sp, lineHeight = 16.sp)
+    val sub = TextStyle(fontFamily = MokuSansFamily, fontWeight = FontWeight.Normal, fontSize = 13.sp, lineHeight = 18.sp)
+    val display = TextStyle(fontFamily = MokuSansFamily, fontWeight = FontWeight.Bold, fontSize = 30.sp, lineHeight = 36.sp, letterSpacing = (-0.03).em)
+    val chip = TextStyle(fontFamily = MokuSansFamily, fontWeight = FontWeight.Medium, fontSize = 14.sp, lineHeight = 18.sp)
+    val navLabel = TextStyle(fontFamily = MokuSansFamily, fontWeight = FontWeight.SemiBold, fontSize = 14.sp, lineHeight = 18.sp)
+    val input = TextStyle(fontFamily = MokuSansFamily, fontWeight = FontWeight.Normal, fontSize = 15.sp, lineHeight = 20.sp)
+    val cardTitle = TextStyle(fontFamily = MokuSansFamily, fontWeight = FontWeight.Medium, fontSize = 14.sp, lineHeight = 18.sp)
+    val rowTitle = TextStyle(fontFamily = MokuSansFamily, fontWeight = FontWeight.Medium, fontSize = 15.sp, lineHeight = 20.sp)
+    val button = TextStyle(fontFamily = MokuSansFamily, fontWeight = FontWeight.SemiBold, fontSize = 15.sp, lineHeight = 20.sp)
+    val section = TextStyle(fontFamily = MokuSansFamily, fontWeight = FontWeight.SemiBold, fontSize = 19.sp, lineHeight = 24.sp, letterSpacing = (-0.01).em)
+    val mono = TextStyle(fontFamily = MokuMonoFamily, fontWeight = FontWeight.Normal, fontSize = 12.sp, lineHeight = 16.sp)
     val value = TextStyle(fontFamily = MokuMonoFamily, fontWeight = FontWeight.Medium, fontSize = 14.sp, lineHeight = 16.sp)
     val bigValue = TextStyle(fontFamily = MokuMonoFamily, fontWeight = FontWeight.Medium, fontSize = 22.sp, lineHeight = 24.sp)
 }

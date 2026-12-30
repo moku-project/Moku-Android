@@ -1,5 +1,6 @@
 package dev.moku.mobile.ui.reader
 
+import androidx.compose.foundation.shape.CircleShape
 import dev.moku.mobile.ui.components.pressable
 import android.app.Activity
 import android.content.Context
@@ -47,6 +48,7 @@ import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.alpha
 import androidx.compose.ui.draw.clip
 import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.graphics.Brush
 import androidx.compose.ui.platform.LocalView
 import androidx.compose.ui.res.painterResource
 import androidx.compose.ui.text.style.TextAlign
@@ -79,9 +81,9 @@ internal class ReaderNav(
 }
 
 internal enum class ReadingMode(val label: String, @DrawableRes val icon: Int) {
-    WEBTOON("Vertical", R.drawable.ph_rows_light),
-    LTR("Left to right", R.drawable.ph_arrow_right_light),
-    RTL("Right to left", R.drawable.ph_arrow_left_light),
+    WEBTOON("Vertical", R.drawable.ph_rows),
+    LTR("Left to right", R.drawable.ph_arrow_right),
+    RTL("Right to left", R.drawable.ph_arrow_left),
 }
 
 internal enum class NovelFont(val label: String) { SANS("Sans"), SERIF("Serif") }
@@ -212,24 +214,26 @@ internal fun ReaderTopBar(
         enter = slideInVertically { -it } + fadeIn(),
         exit = slideOutVertically { -it } + fadeOut(),
     ) {
-        Column(Modifier.fillMaxWidth().background(colors.bgSurface.copy(alpha = 0.96f)).statusBarsPadding()) {
-            Row(
-                Modifier
-                    .fillMaxWidth()
-                    .windowInsetsPadding(WindowInsets.displayCutout.only(WindowInsetsSides.Horizontal))
-                    .height(60.dp)
-                    .padding(horizontal = MokuSpacing.Sp3),
-                verticalAlignment = Alignment.CenterVertically,
-                horizontalArrangement = Arrangement.spacedBy(MokuSpacing.Sp3),
-            ) {
-                ChromeButton(R.drawable.ph_arrow_left_light, "Back", onClick = onBack)
-                Column(Modifier.weight(1f), verticalArrangement = Arrangement.spacedBy(2.dp)) {
-                    Text(subtitle, style = MokuText.body, color = colors.textPrimary, maxLines = 1, overflow = TextOverflow.Ellipsis)
-                    if (title.isNotBlank()) Text(title, style = MokuText.meta, color = colors.textMuted, maxLines = 1, overflow = TextOverflow.Ellipsis)
+        Column(Modifier.fillMaxWidth()) {
+            Column(Modifier.fillMaxWidth().background(colors.bgVoid.copy(alpha = 0.88f)).statusBarsPadding()) {
+                Row(
+                    Modifier
+                        .fillMaxWidth()
+                        .windowInsetsPadding(WindowInsets.displayCutout.only(WindowInsetsSides.Horizontal))
+                        .height(60.dp)
+                        .padding(horizontal = MokuSpacing.Sp3),
+                    verticalAlignment = Alignment.CenterVertically,
+                    horizontalArrangement = Arrangement.spacedBy(MokuSpacing.Sp3),
+                ) {
+                    ChromeButton(R.drawable.ph_arrow_left, "Back", onClick = onBack)
+                    Column(Modifier.weight(1f), verticalArrangement = Arrangement.spacedBy(2.dp)) {
+                        Text(subtitle, style = MokuText.rowTitle, color = colors.textPrimary, maxLines = 1, overflow = TextOverflow.Ellipsis)
+                        if (title.isNotBlank()) Text(title, style = MokuText.sub, color = colors.textSecondary, maxLines = 1, overflow = TextOverflow.Ellipsis)
+                    }
+                    actions()
                 }
-                actions()
             }
-            Box(Modifier.fillMaxWidth().height(1.dp).background(colors.borderDim))
+            Box(Modifier.fillMaxWidth().height(24.dp).background(Brush.verticalGradient(listOf(colors.bgVoid.copy(alpha = 0.88f), Color.Transparent))))
         }
     }
 }
@@ -237,7 +241,7 @@ internal fun ReaderTopBar(
 @Composable
 internal fun ReaderBottomBar(visible: Boolean, modifier: Modifier = Modifier, content: @Composable RowScope.() -> Unit) {
     val colors = MokuTheme.colors
-    val shape = RoundedCornerShape(MokuRadius.Xl)
+    val shape = RoundedCornerShape(28.dp)
     AnimatedVisibility(
         visible,
         modifier = modifier,
@@ -257,9 +261,8 @@ internal fun ReaderBottomBar(visible: Boolean, modifier: Modifier = Modifier, co
                     .widthIn(max = 560.dp)
                     .fillMaxWidth()
                     .clip(shape)
-                    .background(colors.bgSurface.copy(alpha = 0.96f))
-                    .border(1.dp, colors.borderDim, shape)
-                    .padding(horizontal = MokuSpacing.Sp1, vertical = 2.dp),
+                    .background(colors.bgRaised.copy(alpha = 0.96f))
+                    .padding(horizontal = 6.dp, vertical = 6.dp),
                 verticalAlignment = Alignment.CenterVertically,
                 horizontalArrangement = Arrangement.spacedBy(MokuSpacing.Sp1),
                 content = content,
@@ -278,17 +281,15 @@ internal fun ChromeButton(
     onClick: () -> Unit,
 ) {
     val colors = MokuTheme.colors
-    val shape = RoundedCornerShape(MokuRadius.Lg)
     Box(
         Modifier
             .size(size)
             .alpha(if (enabled) 1f else 0.35f)
-            .pressable(shape, enabled = enabled, onClick = onClick)
-            .background(if (active) colors.accentMuted else colors.bgRaised)
-            .border(1.dp, if (active) colors.accentDim else colors.borderDim, shape),
+            .pressable(CircleShape, enabled = enabled, onClick = onClick)
+            .background(if (active) colors.textPrimary else colors.bgRaised),
         contentAlignment = Alignment.Center,
     ) {
-        Icon(painterResource(icon), contentDescription = label, tint = if (active) colors.accentFg else colors.textSecondary, modifier = Modifier.size(18.dp))
+        Icon(painterResource(icon), contentDescription = label, tint = if (active) colors.bgBase else colors.textSecondary, modifier = Modifier.size(19.dp))
     }
 }
 
@@ -302,17 +303,16 @@ internal fun ChapterEnd(nav: ReaderNav, modifier: Modifier = Modifier) {
                 .widthIn(max = 420.dp)
                 .fillMaxWidth()
                 .clip(shape)
-                .background(colors.bgSurface)
-                .border(1.dp, colors.borderDim, shape)
+                .background(colors.bgRaised)
                 .padding(MokuSpacing.Sp5),
             horizontalAlignment = Alignment.CenterHorizontally,
             verticalArrangement = Arrangement.spacedBy(MokuSpacing.Sp2),
         ) {
-            Text("FINISHED", style = MokuText.label, color = colors.textFaint)
+            Text("Finished", style = MokuText.label, color = colors.textMuted)
             Text(nav.unitLabel, style = MokuText.heading, color = colors.textPrimary, textAlign = TextAlign.Center, maxLines = 2, overflow = TextOverflow.Ellipsis)
             Box(Modifier.padding(vertical = MokuSpacing.Sp2).fillMaxWidth().height(1.dp).background(colors.borderDim))
             if (nav.next != null) {
-                Text("UP NEXT", style = MokuText.label, color = colors.textFaint)
+                Text("Up next", style = MokuText.label, color = colors.textMuted)
                 Text(nav.next.label(nav.word), style = MokuText.body, color = colors.textSecondary, textAlign = TextAlign.Center, maxLines = 2, overflow = TextOverflow.Ellipsis)
                 Row(Modifier.padding(top = MokuSpacing.Sp2), horizontalArrangement = Arrangement.spacedBy(MokuSpacing.Sp2)) {
                     ActionChip("Back to series", onClick = nav.onBack)

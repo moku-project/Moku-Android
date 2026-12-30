@@ -213,7 +213,7 @@ private fun TrackEditor(
             leading = { TrackerLogo(tracker.iconUrl) },
             trailing = {
                 if (busy) CircularProgressIndicator(color = colors.accent, strokeWidth = 2.dp, modifier = Modifier.size(16.dp))
-                else Icon(painterResource(R.drawable.ph_arrow_square_out_light), contentDescription = "Open on ${tracker.name}", tint = colors.textFaint, modifier = Modifier.size(16.dp))
+                else Icon(painterResource(R.drawable.ph_arrow_square_out), contentDescription = "Open on ${tracker.name}", tint = colors.textFaint, modifier = Modifier.size(16.dp))
             },
             onClick = link.url?.takeIf { it.isNotBlank() }?.let { url -> { runCatching { context.startActivity(Intent(Intent.ACTION_VIEW, Uri.parse(url))) } } },
         )
@@ -225,7 +225,7 @@ private fun TrackEditor(
             }
             MokuSectionLabel(word)
             Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(MokuSpacing.Sp3)) {
-                StepButton(R.drawable.ph_minus_light, "Fewer", enabled = progress > 0) { haptics.tick(); progress-- }
+                StepButton(R.drawable.ph_minus, "Fewer", enabled = progress > 0) { haptics.tick(); progress-- }
                 Column(Modifier.weight(1f), horizontalAlignment = Alignment.CenterHorizontally) {
                     Text(
                         if (total > 0) "$progress / $total" else "$progress",
@@ -238,7 +238,7 @@ private fun TrackEditor(
                         }
                     }
                 }
-                StepButton(R.drawable.ph_plus_light, "More", enabled = total <= 0 || progress < total) { haptics.tick(); progress++ }
+                StepButton(R.drawable.ph_plus, "More", enabled = total <= 0 || progress < total) { haptics.tick(); progress++ }
             }
             MokuSectionLabel("Score")
             val values = scoreOptions.mapIndexed { i, s -> s.toDoubleOrNull() ?: i.toDouble() }
@@ -253,9 +253,9 @@ private fun TrackEditor(
     }
     Row(horizontalArrangement = Arrangement.spacedBy(MokuSpacing.Sp2), verticalAlignment = Alignment.CenterVertically) {
         if (dirty) ActionChip("Save", icon = R.drawable.ph_check_bold, accent = true) { run { onSave(status, progress.toDouble(), score) } }
-        ActionChip("Sync now", icon = R.drawable.ph_arrows_clockwise_light) { run { onResync() } }
+        ActionChip("Sync now", icon = R.drawable.ph_arrows_clockwise) { run { onResync() } }
         Box(Modifier.weight(1f))
-        ActionChip(if (confirmUnbind) "Tap again to remove" else "Remove", icon = R.drawable.ph_link_simple_break_light, danger = true) {
+        ActionChip(if (confirmUnbind) "Tap again to remove" else "Remove", icon = R.drawable.ph_link_simple_break, danger = true) {
             if (confirmUnbind) run { onUnbind() } else confirmUnbind = true
         }
     }
@@ -311,7 +311,6 @@ private fun TrackSearch(
                             }
                             .fillMaxWidth()
                             .background(colors.bgRaised, shape)
-                            .border(1.dp, colors.borderDim, shape)
                             .padding(MokuSpacing.Sp2),
                         horizontalArrangement = Arrangement.spacedBy(MokuSpacing.Sp3),
                         verticalAlignment = Alignment.CenterVertically,

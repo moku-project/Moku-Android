@@ -11,7 +11,9 @@ object MokuRadius {
     val Lg = 7.dp
     val Xl = 10.dp
     val Xxl = 14.dp
-    val Card = 24.dp
+    val Cover = 10.dp
+    val Group = 18.dp
+    val Card = 20.dp
     val Full = 9999.dp
 }
 

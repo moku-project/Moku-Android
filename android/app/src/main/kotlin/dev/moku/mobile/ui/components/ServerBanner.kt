@@ -56,7 +56,7 @@ fun ServerUnreachableBanner(visible: Boolean, server: String, retrying: Boolean,
             verticalAlignment = Alignment.CenterVertically,
             horizontalArrangement = Arrangement.spacedBy(MokuSpacing.Sp3),
         ) {
-            Icon(painterResource(R.drawable.ph_cloud_slash_light), null, tint = Warning, modifier = Modifier.size(20.dp))
+            Icon(painterResource(R.drawable.ph_cloud_slash), null, tint = Warning, modifier = Modifier.size(20.dp))
             Column(Modifier.weight(1f)) {
                 Text("Can't connect to $server", style = MokuText.sub, color = colors.textPrimary, maxLines = 1, overflow = TextOverflow.Ellipsis)
                 Text("Its titles can't load right now", style = MokuText.meta, color = colors.textMuted, maxLines = 1, overflow = TextOverflow.Ellipsis)

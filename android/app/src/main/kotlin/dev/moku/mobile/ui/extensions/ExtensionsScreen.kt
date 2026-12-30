@@ -97,6 +97,7 @@ fun ExtensionsScreen(onBack: () -> Unit = {}) {
         available = manager.offeredForInstalled()
         counts = manager.repositoryCounts()
     }
+    LaunchedEffect(Unit) { if (manager.syncStale()) reload++ }
 
     val apkPicker = rememberLauncherForActivityResult(ActivityResultContracts.OpenDocument()) { uri: Uri? ->
         if (uri == null) return@rememberLauncherForActivityResult
@@ -134,10 +135,10 @@ fun ExtensionsScreen(onBack: () -> Unit = {}) {
             )
             nav.repo != null -> RepoPage(nav.repo, manager, installed, onBack = { openRepo = null; reload++ }, onChanged = { reload++ }, onOpen = { openExt = it })
             else -> SettingsPage("Extensions", onBack = onBack, trailing = {
-                MokuHeaderAction(R.drawable.ph_file_arrow_up_light, "Install APK", active = installingFile) {
+                MokuHeaderAction(R.drawable.ph_file_arrow_up, "Install APK", active = installingFile) {
                     apkPicker.launch(arrayOf("application/vnd.android.package-archive", "application/octet-stream", "*/*"))
                 }
-                MokuHeaderAction(R.drawable.ph_plus_light, "Add repository") { addingRepo = true }
+                MokuHeaderAction(R.drawable.ph_plus, "Add repository") { addingRepo = true }
             }) {
                 item {
                     SettingsGroup("Repositories") {
@@ -148,7 +149,7 @@ fun ExtensionsScreen(onBack: () -> Unit = {}) {
                             if (i > 0) GroupDivider()
                             SettingsRow(
                                 repo.title(),
-                                icon = R.drawable.ph_package_light,
+                                icon = R.drawable.ph_package,
                                 subtitle = "${repo.contentType.label()} · " + if (repo.lastSyncedAt == null) "Not synced yet" else "${counts[repo.id] ?: 0} extensions",
                                 chevron = true,
                             ) { openRepo = repo }
@@ -194,7 +195,7 @@ fun ExtensionsScreen(onBack: () -> Unit = {}) {
                                             scope.launch { manager.setEnabled(ext.packageName, !ext.enabled) }
                                         }) { MokuSwitch(ext.enabled) }
                                         Icon(
-                                            painterResource(R.drawable.ph_trash_light),
+                                            painterResource(R.drawable.ph_trash),
                                             contentDescription = "Uninstall ${ext.name}",
                                             tint = colors.textMuted,
                                             modifier = Modifier.size(30.dp).clip(RoundedCornerShape(MokuRadius.Md)).clickable {
@@ -255,14 +256,14 @@ private fun AddRepoSheet(onAdd: suspend (String, String?, MediaContentType) -> S
     ) {
         Text("Add repository", style = MokuText.heading, color = colors.textPrimary)
         Text("Paste a Mihon or Aniyomi repo link, or an LNReader plugins.min.json and pick Novel.", style = MokuText.meta, color = colors.textMuted)
-        TextInput(url, { url = it; error = null }, "https://…/index.min.json", Modifier.fillMaxWidth(), mono = true)
+        TextInput(url, { url = it; error = null }, "https://…/index.json", Modifier.fillMaxWidth(), mono = true)
         TextInput(name, { name = it }, "Name (optional)", Modifier.fillMaxWidth())
         Row(horizontalArrangement = Arrangement.spacedBy(MokuSpacing.Sp2)) {
             MediaContentType.entries.forEach { t -> MokuChip(t.label(), selected = type == t) { type = t } }
         }
         if (error != null) Text(error!!, style = MokuText.meta, color = Danger)
         Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(MokuSpacing.Sp3)) {
-            ActionChip(if (busy) "Adding…" else "Add repository", icon = R.drawable.ph_plus_light, accent = url.isNotBlank()) {
+            ActionChip(if (busy) "Adding…" else "Add repository", icon = R.drawable.ph_plus, accent = url.isNotBlank()) {
                 if (url.isBlank() || busy) return@ActionChip
                 busy = true
                 scope.launch {
@@ -317,8 +318,8 @@ private fun RepoPage(
 
     // spacing = 0 so the lazily composed rows join into one card; gaps are added per item below.
     SettingsPage(repo.title(), onBack = onBack, spacing = 0.dp, trailing = {
-        MokuHeaderAction(R.drawable.ph_arrows_clockwise_light, "Refresh", active = syncing) { scope.launch { sync() } }
-        MokuHeaderAction(R.drawable.ph_trash_light, if (confirmRemove) "Confirm remove" else "Remove repository", active = confirmRemove) {
+        MokuHeaderAction(R.drawable.ph_arrows_clockwise, "Refresh", active = syncing) { scope.launch { sync() } }
+        MokuHeaderAction(R.drawable.ph_trash, if (confirmRemove) "Confirm remove" else "Remove repository", active = confirmRemove) {
             if (confirmRemove) scope.launch { manager.removeRepository(repo.id); onBack() } else confirmRemove = true
         }
     }) {
@@ -334,9 +335,9 @@ private fun RepoPage(
             }
             error != null && entries.isEmpty() -> item {
                 SettingsGroup {
-                    SettingsRow("Couldn't load this repository", icon = R.drawable.ph_x_light, subtitle = error, danger = true)
+                    SettingsRow("Couldn't load this repository", icon = R.drawable.ph_x, subtitle = error, danger = true)
                     GroupDivider()
-                    SettingsRow("Try again", icon = R.drawable.ph_arrows_clockwise_light) { scope.launch { sync() } }
+                    SettingsRow("Try again", icon = R.drawable.ph_arrows_clockwise) { scope.launch { sync() } }
                 }
             }
             shown.isEmpty() -> item { Text("No matches", style = MokuText.sub, color = colors.textFaint, modifier = Modifier.padding(MokuSpacing.Sp2)) }

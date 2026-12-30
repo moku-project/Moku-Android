@@ -149,16 +149,21 @@ private fun SettingsRoot(onOpen: (Page) -> Unit, onOpenExtensions: () -> Unit) {
     }
 
     SettingsPage("Settings") {
-            item { UpdateAvailableRow { onOpen(Page.About) } }
-            item { CrashReportRow() }
-            item { CurrentThemeCard { onOpen(Page.Appearance) } }
+            item {
+                // One item, so the rows that are usually absent leave no gaps.
+                Column(verticalArrangement = Arrangement.spacedBy(MokuSpacing.Sp5)) {
+                    UpdateAvailableRow { onOpen(Page.About) }
+                    CrashReportRow()
+                    CurrentThemeCard { onOpen(Page.Appearance) }
+                }
+            }
             item {
                 SettingsGroup("Preferences") {
-                    SettingsRow("Appearance", icon = R.drawable.ph_paint_brush_light, value = ThemeController.nameFor(ThemeController.selectedId), chevron = true) { onOpen(Page.Appearance) }
+                    SettingsRow("Appearance", icon = R.drawable.ph_paint_brush, value = ThemeController.nameFor(ThemeController.selectedId), chevron = true) { onOpen(Page.Appearance) }
                     GroupDivider()
                     SettingsRow(
                         "Content filter",
-                        icon = R.drawable.ph_shield_check_light,
+                        icon = R.drawable.ph_shield_check,
                         value = "${LEVELS[ContentFilterController.level]} · $ruleCount",
                         chevron = true,
                     ) { onOpen(Page.Content) }
@@ -169,31 +174,31 @@ private fun SettingsRoot(onOpen: (Page) -> Unit, onOpenExtensions: () -> Unit) {
                     val server = ServerSession.current
                     SettingsRow(
                         "Server",
-                        icon = if (server != null) R.drawable.ph_cloud_check_light else R.drawable.ph_cloud_slash_light,
+                        icon = if (server != null) R.drawable.ph_cloud_check else R.drawable.ph_cloud_slash,
                         subtitle = server?.let { it.name ?: it.baseUrl } ?: "Sync with Tsunagu on your computer",
                         value = if (server != null) (if (ServerSession.active) "On" else "Off") else null,
                         chevron = true,
                     ) { onOpen(Page.Server) }
                     GroupDivider()
-                    SettingsRow("Sync", icon = R.drawable.ph_arrows_clockwise_light, subtitle = "Keep your other Moku devices in step", chevron = true) { onOpen(Page.Sync) }
+                    SettingsRow("Sync", icon = R.drawable.ph_arrows_clockwise, subtitle = "Keep your other Moku devices in step", chevron = true) { onOpen(Page.Sync) }
                     GroupDivider()
-                    SettingsRow("Extensions", icon = R.drawable.ph_puzzle_piece_light, subtitle = "Repositories and installed sources", chevron = true, onClick = onOpenExtensions)
+                    SettingsRow("Extensions", icon = R.drawable.ph_puzzle_piece, subtitle = "Repositories and installed sources", chevron = true, onClick = onOpenExtensions)
                     GroupDivider()
                     val connected = trackers.count { it.isLoggedIn }
-                    SettingsRow("Trackers", icon = R.drawable.ph_broadcast_light, value = if (connected > 0) "$connected connected" else "None", chevron = true) { onOpen(Page.Trackers) }
+                    SettingsRow("Trackers", icon = R.drawable.ph_broadcast, value = if (connected > 0) "$connected connected" else "None", chevron = true) { onOpen(Page.Trackers) }
                 }
             }
             item {
                 SettingsGroup("Data") {
-                    SettingsRow("Storage", icon = R.drawable.ph_hard_drives_light, value = usedBytes?.let(::formatBytes), chevron = true) { onOpen(Page.Storage) }
+                    SettingsRow("Storage", icon = R.drawable.ph_hard_drives, value = usedBytes?.let(::formatBytes), chevron = true) { onOpen(Page.Storage) }
                     GroupDivider()
-                    SettingsRow("Backup & restore", icon = R.drawable.ph_archive_light, chevron = true) { onOpen(Page.Backup) }
+                    SettingsRow("Backup & restore", icon = R.drawable.ph_archive, chevron = true) { onOpen(Page.Backup) }
                 }
             }
             item {
                 SettingsGroup {
                     val update by AppUpdater.available.collectAsState()
-                    SettingsRow("About Moku", icon = R.drawable.ph_info_light, value = if (update != null) "Update available" else BuildConfig.VERSION_NAME, chevron = true) { onOpen(Page.About) }
+                    SettingsRow("About Moku", icon = R.drawable.ph_info, value = if (update != null) "Update available" else BuildConfig.VERSION_NAME, chevron = true) { onOpen(Page.About) }
                 }
             }
     }
@@ -207,8 +212,7 @@ private fun CurrentThemeCard(onClick: () -> Unit) {
             Modifier
                 .fillMaxWidth()
                 .pressable(shape, onClick = onClick)
-                .background(colors.bgSurface)
-                .border(1.dp, colors.borderDim, shape)
+                .background(colors.bgRaised)
                 .padding(MokuSpacing.Sp3),
             verticalAlignment = Alignment.CenterVertically,
             horizontalArrangement = Arrangement.spacedBy(MokuSpacing.Sp3),
@@ -261,7 +265,7 @@ private fun ContentFilterPage(onBack: () -> Unit) {
                     Column(Modifier.padding(MokuSpacing.Sp3), verticalArrangement = Arrangement.spacedBy(MokuSpacing.Sp3)) {
                         Row(horizontalArrangement = Arrangement.spacedBy(MokuSpacing.Sp2), verticalAlignment = Alignment.CenterVertically) {
                             TextInput(keyword, { keyword = it }, "Keyword or genre", Modifier.weight(1f))
-                            ActionChip("Add", icon = R.drawable.ph_plus_light, accent = keyword.isNotBlank()) {
+                            ActionChip("Add", icon = R.drawable.ph_plus, accent = keyword.isNotBlank()) {
                                 if (keyword.isBlank()) return@ActionChip
                                 val rule = ContentFilterRule(category = "custom", field = field, keyword = keyword.trim().lowercase(), blockLevel = level)
                                 keyword = ""
@@ -293,11 +297,11 @@ private fun ContentFilterPage(onBack: () -> Unit) {
                         if (i > 0) GroupDivider()
                         SettingsRow(
                             rule.keyword,
-                            icon = R.drawable.ph_shield_check_light,
+                            icon = R.drawable.ph_shield_check,
                             subtitle = "${rule.field.name.lowercase()} · ${rule.blockLevel.name.lowercase()}",
                             trailing = {
                                 Icon(
-                                    painterResource(R.drawable.ph_x_light),
+                                    painterResource(R.drawable.ph_x),
                                     contentDescription = "Remove",
                                     tint = colors.textMuted,
                                     modifier = Modifier.size(30.dp).clip(RoundedCornerShape(MokuRadius.Md)).clickable {
@@ -373,7 +377,7 @@ private fun StoragePage(onBack: () -> Unit) {
                 item {
                     val shape = RoundedCornerShape(MokuRadius.Xl)
                     Column(
-                        Modifier.fillMaxWidth().clip(shape).background(colors.bgSurface).border(1.dp, colors.borderDim, shape).padding(MokuSpacing.Sp4),
+                        Modifier.fillMaxWidth().clip(shape).background(colors.bgRaised).padding(MokuSpacing.Sp4),
                         verticalArrangement = Arrangement.spacedBy(MokuSpacing.Sp3),
                     ) {
                         MokuSectionLabel("Used by Moku")
@@ -394,7 +398,7 @@ private fun StoragePage(onBack: () -> Unit) {
                             val confirm = confirming == category.key
                             SettingsRow(
                                 category.label,
-                                icon = R.drawable.ph_hard_drives_light,
+                                icon = R.drawable.ph_hard_drives,
                                 subtitle = "${formatBytes(category.bytes)} · ${category.fileCount} files",
                                 // The database is the library itself; it goes with Backup & restore, never from here.
                                 trailing = if (category.key == "database") null else {
@@ -455,7 +459,7 @@ private fun BackupPage(onBack: () -> Unit) {
     SettingsPage("Backup & restore", onBack = onBack) {
             item {
                 SettingsGroup(footer = "A backup is a Tsunagu server backup (.db) of this phone's library, folders, reading progress and history. Restore one made here or on another device, such as Moku on your computer, or an older Moku phone backup. A Mihon or Tachiyomi backup (.tachibk) is added to your library. Downloads and content filters aren't included.") {
-                    SettingsRow("Create backup", icon = R.drawable.ph_upload_simple_light, subtitle = "Save your library to a file you choose", chevron = true) {
+                    SettingsRow("Create backup", icon = R.drawable.ph_upload_simple, subtitle = "Save your library to a file you choose", chevron = true) {
                         exportLauncher.launch(backup.suggestedName())
                     }
                     GroupDivider()
@@ -465,7 +469,7 @@ private fun BackupPage(onBack: () -> Unit) {
                             confirmRestore -> "Pick a backup to restore"
                             else -> "Restore backup"
                         },
-                        icon = R.drawable.ph_download_simple_light,
+                        icon = R.drawable.ph_download_simple,
                         subtitle = when {
                             restoring -> "Keep Moku open until it finishes"
                             confirmRestore -> "Your current library will be replaced"
@@ -490,11 +494,11 @@ private fun CrashReportRow() {
     var report by remember { mutableStateOf(CrashReports.last()) }
     if (report == null) return
     SettingsGroup("Last crash", footer = "The report holds the app version, the phone model and where Moku failed. It only leaves the phone if you share it.") {
-        SettingsRow("Share crash report", icon = R.drawable.ph_warning_circle_light, subtitle = "Moku closed unexpectedly", chevron = true) {
+        SettingsRow("Share crash report", icon = R.drawable.ph_warning_circle, subtitle = "Moku closed unexpectedly", chevron = true) {
             CrashReports.share(context)
         }
         GroupDivider()
-        SettingsRow("Dismiss", icon = R.drawable.ph_x_light) {
+        SettingsRow("Dismiss", icon = R.drawable.ph_x) {
             CrashReports.clear()
             report = null
         }
@@ -511,7 +515,7 @@ private fun AboutPage(onBack: () -> Unit) {
             item {
                 val shape = RoundedCornerShape(MokuRadius.Xl)
                 Column(
-                    Modifier.fillMaxWidth().clip(shape).background(colors.bgSurface).border(1.dp, colors.borderDim, shape).padding(MokuSpacing.Sp5),
+                    Modifier.fillMaxWidth().clip(shape).background(colors.bgRaised).padding(MokuSpacing.Sp5),
                     horizontalAlignment = Alignment.CenterHorizontally,
                     verticalArrangement = Arrangement.spacedBy(MokuSpacing.Sp1),
                 ) {
@@ -523,11 +527,11 @@ private fun AboutPage(onBack: () -> Unit) {
             updatesGroup()
             item {
                 SettingsGroup {
-                    SettingsRow("Source code", icon = R.drawable.ph_github_logo_light, subtitle = "moku-project/Moku-Android", chevron = true) {
+                    SettingsRow("Source code", icon = R.drawable.ph_github_logo, subtitle = "moku-project/Moku-Android", chevron = true) {
                         open("https://github.com/moku-project/Moku-Android")
                     }
                     GroupDivider()
-                    SettingsRow("Discord", icon = R.drawable.ph_discord_logo_light, subtitle = "Get help and share feedback", chevron = true) {
+                    SettingsRow("Discord", icon = R.drawable.ph_discord_logo, subtitle = "Get help and share feedback", chevron = true) {
                         open("https://discord.gg/x97hj8zR72")
                     }
                 }

@@ -292,7 +292,7 @@ internal fun SyncPage(onBack: () -> Unit) {
             suspend fun find() = repos.getRepositories().firstNotNullOfOrNull { r -> repos.getAvailableExtensions(r.id).firstOrNull { it.packageName == m.packageName } }
             val available = find() ?: run {
                 if (!m.repository.startsWith("http")) error("Add the repository ${m.name} comes from in Extensions first")
-                repos.syncRepository(repos.addRepository(m.repository, null, type))
+                repos.addRepository(m.repository, null, type)
                 find() ?: error("${m.name} isn't in that repository anymore")
             }
             repos.installExtension(available, type)
@@ -339,7 +339,7 @@ internal fun SyncPage(onBack: () -> Unit) {
                     else -> null
                 },
             ) {
-                SettingsRow(s.name, icon = R.drawable.ph_device_mobile_light, subtitle = "Shown on your other devices", value = "Rename") {
+                SettingsRow(s.name, icon = R.drawable.ph_device_mobile, subtitle = "Shown on your other devices", value = "Rename") {
                     nameDraft = s.name
                     renaming = true
                 }
@@ -351,7 +351,7 @@ internal fun SyncPage(onBack: () -> Unit) {
                         horizontalArrangement = Arrangement.spacedBy(MokuSpacing.Sp2),
                         verticalAlignment = Alignment.CenterVertically,
                     ) {
-                        Icon(painterResource(R.drawable.ph_warning_circle_light), contentDescription = null, tint = Danger, modifier = Modifier.size(16.dp))
+                        Icon(painterResource(R.drawable.ph_warning_circle), contentDescription = null, tint = Danger, modifier = Modifier.size(16.dp))
                         Text(problem, style = MokuText.meta, color = Danger)
                     }
                 }
@@ -364,13 +364,13 @@ internal fun SyncPage(onBack: () -> Unit) {
                 s.peers.forEachIndexed { i, p ->
                     if (i > 0) GroupDivider()
                     if (confirmRemove == p.node) {
-                        SettingsRow("Remove ${p.name}", icon = R.drawable.ph_trash_light, danger = true) { remove(p.node) }
+                        SettingsRow("Remove ${p.name}", icon = R.drawable.ph_trash, danger = true) { remove(p.node) }
                         GroupDivider()
-                        SettingsRow("Cancel", icon = R.drawable.ph_x_light) { confirmRemove = null }
+                        SettingsRow("Cancel", icon = R.drawable.ph_x) { confirmRemove = null }
                     } else {
                         SettingsRow(
                             p.name,
-                            icon = if (p.online) R.drawable.ph_cloud_check_light else R.drawable.ph_cloud_slash_light,
+                            icon = if (p.online) R.drawable.ph_cloud_check else R.drawable.ph_cloud_slash,
                             subtitle = when {
                                 p.online -> "Connected"
                                 p.lastSeenAt != null -> "Last seen ${DateUtils.getRelativeTimeSpanString(p.lastSeenAt)}"
@@ -416,12 +416,12 @@ internal fun SyncPage(onBack: () -> Unit) {
                         }
                     }
                 } else {
-                    SettingsRow("Scan QR code", icon = R.drawable.ph_device_mobile_light, subtitle = "Shown on Moku desktop under Settings › Sync") {
+                    SettingsRow("Scan QR code", icon = R.drawable.ph_device_mobile, subtitle = "Shown on Moku desktop under Settings › Sync") {
                         scanner.launch(ScanOptions().setPrompt("Scan the code on your other device").setBeepEnabled(false).setOrientationLocked(false))
                     }
                     nearby.filter { !it.paired }.forEach { d ->
                         GroupDivider()
-                        SettingsRow(d.name, icon = R.drawable.ph_plus_light, subtitle = "Nearby", chevron = true) {
+                        SettingsRow(d.name, icon = R.drawable.ph_plus, subtitle = "Nearby", chevron = true) {
                             target = Target(d.name, d.addresses)
                             codeInput = ""
                             preview = null
@@ -429,14 +429,14 @@ internal fun SyncPage(onBack: () -> Unit) {
                         }
                     }
                     GroupDivider()
-                    SettingsRow(if (scanning) "Looking…" else "Look for nearby devices", icon = R.drawable.ph_arrows_clockwise_light) {
+                    SettingsRow(if (scanning) "Looking…" else "Look for nearby devices", icon = R.drawable.ph_arrows_clockwise) {
                         scope.launch { scan() }
                     }
                     GroupDivider()
                     val shown = code
                     SettingsRow(
                         if (shown != null) shown.first.chunked(4).joinToString(" ") else "Show this phone's code",
-                        icon = R.drawable.ph_checks_light,
+                        icon = R.drawable.ph_checks,
                         subtitle = if (shown != null) "Enter it on the other device. Works once, for 10 minutes." else "To pair from the other device instead",
                     ) { showCode() }
                 }
@@ -451,7 +451,7 @@ internal fun SyncPage(onBack: () -> Unit) {
                         val examples = m.examples.takeIf { it.isNotEmpty() }?.joinToString(prefix = ": ")?.let { if (m.titles > m.examples.size) "$it…" else it }.orEmpty()
                         SettingsRow(
                             m.name,
-                            icon = R.drawable.ph_puzzle_piece_light,
+                            icon = R.drawable.ph_puzzle_piece,
                             subtitle = "${plural(m.titles, "title", "titles")}$examples",
                             trailing = {
                                 ActionChip(if (m.packageName in installing) "Installing…" else "Install", accent = true) {
