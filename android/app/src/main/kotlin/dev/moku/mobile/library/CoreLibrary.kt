@@ -412,18 +412,18 @@ class CoreLibrary(context: Context, private val strict: Boolean = false) : Libra
     }
 
     /** A failed write tells the user; [quiet] ones (progress, saved every few pages) only log. */
-    private suspend fun <T> write(what: String, quiet: Boolean = false, block: suspend () -> T): T? {
+    private suspend fun <T> write(what: String, quiet: Boolean = false, block: suspend () -> T): T? = try {
+        withContext(Dispatchers.IO) { block() }.also { if (!quiet) Libraries.changed() }
+    } catch (e: CancellationException) {
+        throw e
+    } catch (e: Exception) {
+        if (strict) throw e
+        Log.w(TAG, "core write failed: $what", e)
+        if (!quiet) withContext(Dispatchers.Main) { MokuToast.show("Couldn't $what: ${e.message}", long = true) }
+        null
+    } finally {
+        // Cleared after the write too: finding the title's id inside it reloads the library from before the change.
         recent = null
-        return try {
-            withContext(Dispatchers.IO) { block() }
-        } catch (e: CancellationException) {
-            throw e
-        } catch (e: Exception) {
-            if (strict) throw e
-            Log.w(TAG, "core write failed: $what", e)
-            if (!quiet) withContext(Dispatchers.Main) { MokuToast.show("Couldn't $what: ${e.message}", long = true) }
-            null
-        }
     }
 
     private class Memo(val at: Long, val items: List<JsonObject>)

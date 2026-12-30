@@ -162,6 +162,7 @@ fun LibraryScreen(
     val offline = serverMode && !reachable
     val activeType = ContentTypeFilterController.current.mediaType
     val migrationChanges by CoreMigration.changes.collectAsState()
+    val libraryChanges by Libraries.changes.collectAsState()
     var retrying by remember { mutableStateOf(false) }
 
     var loading by remember { mutableStateOf(true) }
@@ -190,10 +191,9 @@ fun LibraryScreen(
             Log.w("LibraryScreen", "changing folders", e)
             MokuToast.show("Couldn't change folders: ${e.message ?: e.javaClass.simpleName}")
         }
-        reload++
     }
 
-    LaunchedEffect(activeType, reload, serverMode, reachable, migrationChanges) {
+    LaunchedEffect(activeType, reload, serverMode, reachable, migrationChanges, libraryChanges) {
         // A library that can't be read shows as empty instead of crashing the app on its first screen.
         val loaded = try {
             withContext(Dispatchers.IO) {
@@ -427,7 +427,6 @@ fun LibraryScreen(
                             else repo.removeFromLibrary(entry.originId, entry.mediaId)
                         }
                         menuFor = null
-                        reload++
                     }
                 },
             )

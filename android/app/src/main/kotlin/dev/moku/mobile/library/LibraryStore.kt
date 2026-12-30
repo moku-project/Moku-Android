@@ -9,6 +9,10 @@ import dev.moku.mobile.remote.str
 import dev.moku.mobile.remote.strOrNull
 import dev.moku.mobile.sync.ServerLibrary
 import dev.moku.mobile.sync.ServerOrigin
+import kotlinx.coroutines.flow.MutableStateFlow
+import kotlinx.coroutines.flow.StateFlow
+import kotlinx.coroutines.flow.asStateFlow
+import kotlinx.coroutines.flow.update
 import kotlinx.serialization.json.JsonArray
 import kotlinx.serialization.json.JsonObject
 import kotlinx.serialization.json.jsonPrimitive
@@ -64,6 +68,13 @@ interface LibraryStore {
 }
 
 object Libraries {
+    private val _changes = MutableStateFlow(0)
+
+    /** Bumps after a library, folder or reading change, so screens left open under the series page reload. */
+    val changes: StateFlow<Int> = _changes.asStateFlow()
+
+    internal fun changed() = _changes.update { it + 1 }
+
     /** The library the app is showing: the server's in server mode, otherwise the phone's, kept in its own Tsunagu. */
     fun active(context: Context): LibraryStore =
         if (ServerSession.active) ServerLibrary(context) else CoreLibrary(context)

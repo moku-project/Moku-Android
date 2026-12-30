@@ -73,6 +73,7 @@ object ReadingSessions {
         val app = context.applicationContext
         scope.launch {
             if (ServerOrigin.isServer(session.originId)) ServerSync.recordSession(app, session) else CoreLibrary(app).recordSession(session)
+            Libraries.changed()
         }
     }
 }

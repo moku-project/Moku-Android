@@ -5,6 +5,7 @@ import android.util.Log
 import dev.moku.mobile.backend.BackendMedia
 import dev.moku.mobile.backend.MediaContentType
 import dev.moku.mobile.library.FolderEntity
+import dev.moku.mobile.library.Libraries
 import dev.moku.mobile.library.LibraryMediaEntity
 import dev.moku.mobile.library.LibraryStore
 import dev.moku.mobile.library.LocalLibraryDatabase
@@ -272,15 +273,16 @@ class ServerLibrary(context: Context) : LibraryStore {
             tell("Sign in to $name to change this title")
             return null
         }
-        recent = null
         return try {
-            withContext(Dispatchers.IO) { block() }
+            withContext(Dispatchers.IO) { block() }.also { Libraries.changed() }
         } catch (e: CancellationException) {
             throw e
         } catch (e: Exception) {
             Log.w(TAG, "server write failed: $what", e)
             tell(if (e is ServerUnreachableException) "${e.message}, so couldn't $what" else "Couldn't $what: ${e.message}")
             null
+        } finally {
+            recent = null
         }
     }
 

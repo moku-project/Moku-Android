@@ -708,7 +708,7 @@ fun MediaDetailScreen(
                 SheetRow("Remove from library", selected = false, icon = R.drawable.ph_trash_light, danger = true) {
                     scope.launch {
                         repo.removeFromLibrary(originId, mediaId)
-                        state = state.copy(inLibrary = false)
+                        state = state.copy(inLibrary = repo.isInLibrary(originId, mediaId))
                         folderSheet = false
                     }
                 }

@@ -32,6 +32,7 @@ import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.collectAsState
+import dev.moku.mobile.library.Libraries
 import dev.moku.mobile.remote.ServerSession
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableIntStateOf
@@ -77,7 +78,8 @@ fun HomeScreen(
     val colors = MokuTheme.colors
 
     val serverMode by ServerSession.serverMode.collectAsState()
-    LaunchedEffect(reloadToken, serverMode) {
+    val libraryChanges by Libraries.changes.collectAsState()
+    LaunchedEffect(reloadToken, serverMode, libraryChanges) {
         state = HomeDataLoader.load(context)
     }
 
