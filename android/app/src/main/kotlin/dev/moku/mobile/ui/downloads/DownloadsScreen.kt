@@ -1,12 +1,10 @@
 package dev.moku.mobile.ui.downloads
 
-import androidx.compose.foundation.background
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.Row
-import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
@@ -26,11 +24,9 @@ import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
-import androidx.compose.ui.layout.ContentScale
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.res.painterResource
 import androidx.compose.ui.unit.dp
-import coil.compose.AsyncImage
 import dev.moku.mobile.R
 import dev.moku.mobile.backend.BackendUnit
 import dev.moku.mobile.backend.MediaContentType
@@ -46,6 +42,7 @@ import dev.moku.mobile.sync.ServerDownloader
 import dev.moku.mobile.sync.ServerDownloads
 import dev.moku.mobile.sync.ServerOrigin
 import dev.moku.mobile.sync.ServerTitleDownloads
+import dev.moku.mobile.ui.components.RowCover
 import dev.moku.mobile.ui.components.MokuChip
 import dev.moku.mobile.ui.components.MokuHeaderAction
 import dev.moku.mobile.ui.components.MokuToast
@@ -211,7 +208,7 @@ fun DownloadsScreen(onOpenMedia: (String, String) -> Unit = { _, _ -> }) {
                                 DownloadStatus.FAILED -> "Failed" + (e.error?.let { ": $it" } ?: "")
                                 DownloadStatus.DONE -> "Done"
                             },
-                            leading = { Cover(info?.thumbnailUrl) },
+                            leading = { RowCover(info?.thumbnailUrl) },
                             trailing = {
                                 Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(MokuSpacing.Sp1)) {
                                     when (e.status) {
@@ -237,7 +234,7 @@ fun DownloadsScreen(onOpenMedia: (String, String) -> Unit = { _, _ -> }) {
                             SettingsRow(
                                 s.info?.title ?: s.key.second,
                                 subtitle = "${s.entries.size} downloaded · ${formatBytes(s.bytes)}",
-                                leading = { Cover(s.info?.thumbnailUrl) },
+                                leading = { RowCover(s.info?.thumbnailUrl) },
                                 chevron = !open,
                             ) { expanded = if (open) null else s.key }
                             if (open) {
@@ -331,7 +328,7 @@ private fun androidx.compose.foundation.lazy.LazyListScope.serverTab(
                     SettingsGroup("Downloaded on the server", footer = "Open a title to remove chapters from the server or copy them to this phone.") {
                         state.titles.forEachIndexed { i, t ->
                             if (i > 0) GroupDivider()
-                            SettingsRow(t.title, subtitle = "${t.count} downloaded", leading = { Cover(t.thumbnailUrl) }, chevron = true) {
+                            SettingsRow(t.title, subtitle = "${t.count} downloaded", leading = { RowCover(t.thumbnailUrl) }, chevron = true) {
                                 onOpenMedia(t.originId, t.mediaId)
                             }
                         }
@@ -346,16 +343,6 @@ private fun unitName(info: TitleInfo?, unitId: String): String {
     val unit = info?.units?.firstOrNull { it.id == unitId } ?: return unitId.substringAfterLast('/')
     val word = if (info.type == MediaContentType.ANIME) "Ep." else "Ch."
     return unit.number?.let { "$word ${formatNumber(it)}" } ?: unit.title ?: unitId.substringAfterLast('/')
-}
-
-@Composable
-private fun Cover(url: String?) {
-    val colors = MokuTheme.colors
-    Box(Modifier.size(width = 30.dp, height = 42.dp).clip(RoundedCornerShape(MokuRadius.Sm)).background(colors.bgOverlay)) {
-        if (url != null) {
-            AsyncImage(model = url, contentDescription = null, modifier = Modifier.fillMaxSize(), contentScale = ContentScale.Crop)
-        }
-    }
 }
 
 @Composable

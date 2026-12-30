@@ -365,3 +365,13 @@ fun MediaPosterCard(
 fun ChipRow(content: @Composable () -> Unit) {
     FlowRow(horizontalArrangement = Arrangement.spacedBy(MokuSpacing.Sp2), verticalArrangement = Arrangement.spacedBy(MokuSpacing.Sp2)) { content() }
 }
+
+/** A small cover at the start of a list row. */
+@Composable
+fun RowCover(url: String?) {
+    Box(Modifier.size(width = 30.dp, height = 42.dp).clip(RoundedCornerShape(MokuRadius.Sm)).background(MokuTheme.colors.bgOverlay)) {
+        if (url != null) {
+            AsyncImage(model = url, contentDescription = null, modifier = Modifier.fillMaxSize(), contentScale = ContentScale.Crop)
+        }
+    }
+}
