@@ -235,7 +235,7 @@ private fun ContinueCard(item: ContinueReadingItem, onOpenMedia: (String, String
                 Spacer(Modifier.weight(1f))
                 ProgressBar(item.progress)
                 Spacer(Modifier.height(MokuSpacing.Sp2))
-                MokuButton(if (item.progress > 0f) "Resume" else "Start", icon = R.drawable.ph_play_fill, primary = true, onClick = open)
+                MokuButton(if (item.started) "Resume" else "Start", icon = R.drawable.ph_play_fill, primary = true, onClick = open)
             }
         }
     }

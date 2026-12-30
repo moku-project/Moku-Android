@@ -315,7 +315,8 @@ fun MediaDetailScreen(
     }
 
     val readCount = inGroups.count { progress[it.id]?.completed == true }
-    val inProgress = inGroups.filter { progress[it.id]?.let { p -> !p.completed && p.progress > 0f } == true }
+    // Opening a chapter records it, so one still on its first page counts as started.
+    val inProgress = inGroups.filter { progress[it.id]?.completed == false }
         .maxByOrNull { progress[it.id]!!.updatedAt }
     val next = inProgress ?: inGroups.firstOrNull { progress[it.id]?.completed != true }
     val started = readCount > 0 || inProgress != null

@@ -2,6 +2,7 @@ package dev.moku.mobile.ui.home
 
 import android.content.Context
 import android.util.Log
+import dev.moku.mobile.backend.MediaContentType
 import dev.moku.mobile.library.LibraryMediaEntity
 import dev.moku.mobile.remote.str
 import kotlinx.serialization.json.buildJsonObject
@@ -17,7 +18,7 @@ import java.util.Calendar
 import java.util.Locale
 import java.util.TimeZone
 
-data class ContinueReadingItem(val media: LibraryMediaEntity, val progress: Float, val unitLabel: String)
+data class ContinueReadingItem(val media: LibraryMediaEntity, val progress: Float, val unitLabel: String, val started: Boolean)
 
 const val HEATMAP_WEEKS = 26
 
@@ -97,13 +98,19 @@ object HomeDataLoader {
     }
 
     private fun toContinueReadingItem(media: LibraryMediaEntity, allProgress: List<ReadingProgressEntity>): ContinueReadingItem {
-        val latest = allProgress
-            .filter { it.originId == media.originId && it.mediaId == media.mediaId }
-            .maxByOrNull { it.updatedAt }
+        val records = allProgress.filter { it.originId == media.originId && it.mediaId == media.mediaId }
+        val latest = records.maxByOrNull { it.updatedAt }
+        val done = records.count { it.completed }
+        val unit = if (media.contentType == MediaContentType.ANIME) "episode" else "chapter"
         return ContinueReadingItem(
             media = media,
             progress = latest?.progress ?: 0f,
-            unitLabel = if (latest != null) "${(latest.progress * 100).toInt()}% complete" else "Not started",
+            unitLabel = when {
+                latest == null -> "Not started"
+                done == 0 -> "Started"
+                else -> "$done $unit${if (done == 1) "" else "s"} ${if (unit == "episode") "watched" else "read"}"
+            },
+            started = latest != null,
         )
     }
     private fun currentStreak(daysWithActivity: Set<String>): Int {
