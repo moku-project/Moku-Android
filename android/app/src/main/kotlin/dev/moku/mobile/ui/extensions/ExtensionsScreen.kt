@@ -1,6 +1,5 @@
 package dev.moku.mobile.ui.extensions
 
-import android.net.Uri
 import dev.moku.mobile.ui.components.MokuToast
 import androidx.activity.compose.BackHandler
 import androidx.activity.compose.rememberLauncherForActivityResult
@@ -70,8 +69,6 @@ private fun MediaContentType.label() = when (this) {
     MediaContentType.ANIME -> "Anime"
     MediaContentType.NOVEL -> "Novel"
 }
-
-private fun RepositoryEntity.title() = name ?: runCatching { Uri.parse(indexUrl).pathSegments.firstOrNull() ?: Uri.parse(indexUrl).host }.getOrNull() ?: indexUrl
 
 @OptIn(ExperimentalMaterial3Api::class)
 @Composable

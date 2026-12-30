@@ -298,7 +298,7 @@ fun ExtensionDetailPage(
                     InfoRow("Language", (installed?.lang ?: latest?.lang)?.uppercase()?.ifBlank { null } ?: "—")
                     if (repository != null) {
                         GroupDivider()
-                        InfoRow("Repository", repository.name ?: Uri.parse(repository.indexUrl).host ?: repository.indexUrl)
+                        InfoRow("Repository", repository.title())
                     }
                     installed?.let {
                         GroupDivider()

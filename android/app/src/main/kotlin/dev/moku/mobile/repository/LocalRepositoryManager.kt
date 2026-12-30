@@ -29,7 +29,10 @@ import uy.kohesive.injekt.injectLazy
 import java.io.File
 import java.io.IOException
 
-data class RepositoryEntity(val id: Long, val indexUrl: String, val name: String?, val contentType: MediaContentType, val lastSyncedAt: Long?)
+data class RepositoryEntity(val id: Long, val indexUrl: String, val name: String?, val contentType: MediaContentType, val lastSyncedAt: Long?) {
+    /** Its given name, or the first part of its link's path, e.g. keiyoushi. */
+    fun title(): String = name ?: runCatching { Uri.parse(indexUrl).pathSegments.firstOrNull() ?: Uri.parse(indexUrl).host }.getOrNull() ?: indexUrl
+}
 data class AvailableExtensionEntity(
     val repositoryId: Long, val packageName: String, val name: String, val versionName: String,
     val versionCode: Long, val lang: String, val apkUrl: String, val iconUrl: String?, val isNsfw: Boolean,
