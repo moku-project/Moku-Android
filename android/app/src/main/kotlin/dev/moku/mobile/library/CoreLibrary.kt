@@ -446,7 +446,8 @@ class CoreLibrary(context: Context, private val strict: Boolean = false) : Libra
 
     /** A failed write tells the user; [quiet] ones (progress, saved every few pages) only log. */
     private suspend fun <T> write(what: String, quiet: Boolean = false, block: suspend () -> T): T? = try {
-        withContext(Dispatchers.IO) { block() }.also { if (!quiet) Libraries.changed() }
+        // Strict callers are bulk jobs like the library move, which announce once when done.
+        withContext(Dispatchers.IO) { block() }.also { if (!quiet && !strict) Libraries.changed() }
     } catch (e: CancellationException) {
         throw e
     } catch (e: Exception) {
