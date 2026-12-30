@@ -7,6 +7,7 @@ import dev.moku.mobile.extension.ExtensionLoader
 import dev.moku.mobile.extension.preferredSource
 import dev.moku.mobile.novel.LoadedNovelExtension
 import dev.moku.mobile.novel.NovelItem
+import dev.moku.mobile.novel.NovelPluginCache
 import dev.moku.mobile.novel.NovelPluginLoader
 import eu.kanade.tachiyomi.animesource.AnimeCatalogueSource
 import eu.kanade.tachiyomi.animesource.AnimeSource
@@ -54,6 +55,7 @@ class ExtensionHost(private val context: Context) : ExtensionServiceGrpc.Extensi
     private val network: NetworkHelper by injectLazy()
 
     private val loaded = ConcurrentHashMap<String, Hosted>()
+    private val reloading = ConcurrentHashMap<String, Any>()
 
     // Sources need the full model a listing returned, not just its url, for later calls. Bounded, since every
     // browse adds to them: past the limit the least recently used go, and a later call works from the url alone.
@@ -81,6 +83,7 @@ class ExtensionHost(private val context: Context) : ExtensionServiceGrpc.Extensi
 
     override fun unloadExtension(request: Sandbox.ExtensionRequest, out: StreamObserver<Sandbox.Empty>) {
         loaded.remove(request.extensionId)
+        copyOf(request.extensionId).apply { setWritable(true, false); delete() }
         out.reply(Sandbox.Empty.getDefaultInstance())
     }
 
@@ -356,13 +359,15 @@ class ExtensionHost(private val context: Context) : ExtensionServiceGrpc.Extensi
         }
 
         // Android only loads code from files the app can't write, so each APK gets a read-only copy.
-        val copy = File(codeDir, "$extensionId.apk")
-        if (copy.exists()) {
-            copy.setWritable(true, false)
-            copy.delete()
+        val copy = copyOf(extensionId)
+        if (apk != copy) {
+            if (copy.exists()) {
+                copy.setWritable(true, false)
+                copy.delete()
+            }
+            apk.copyTo(copy)
+            copy.setWritable(false, false)
         }
-        apk.copyTo(copy)
-        copy.setWritable(false, false)
 
         val hosted = try {
             val ext = ExtensionLoader.loadManga(context, copy)
@@ -375,8 +380,17 @@ class ExtensionHost(private val context: Context) : ExtensionServiceGrpc.Extensi
         return hosted
     }
 
+    private fun copyOf(packageName: String) = File(codeDir, "$packageName.apk")
+
+    // The core loads an uploaded extension once; after a restart it comes back from the host's copy.
+    private fun reload(extensionId: String): Hosted? = synchronized(reloading.computeIfAbsent(extensionId) { Any() }) {
+        loaded[extensionId] ?: listOf(copyOf(extensionId), NovelPluginCache.file(context, extensionId)).firstOrNull { it.exists() }?.let { file ->
+            runCatching { load(file, extensionId, "") }.onFailure { Log.w(TAG, "reloading $extensionId failed", it) }.getOrNull()
+        }
+    }
+
     private fun sourceOf(extensionId: String): Any =
-        loaded[extensionId]?.source
+        (loaded[extensionId] ?: reload(extensionId))?.source
             ?: throw StatusRuntimeException(Status.NOT_FOUND.withDescription("extension not found: $extensionId"))
 
     private fun mangaPage(extensionId: String, list: List<SManga>, hasNext: Boolean): Sandbox.SearchResponse {
