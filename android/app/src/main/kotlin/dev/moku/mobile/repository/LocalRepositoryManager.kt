@@ -11,6 +11,7 @@ import dev.moku.mobile.core.AppScope
 import dev.moku.mobile.core.Core
 import dev.moku.mobile.core.CoreExtensions
 import dev.moku.mobile.extension.ExtensionInstaller
+import dev.moku.mobile.extension.repo.RepoExtension
 import dev.moku.mobile.library.LocalLibraryDatabase
 import dev.moku.mobile.library.getLongOrNull
 import dev.moku.mobile.library.getStringOrNull
@@ -38,6 +39,12 @@ data class InstalledExtensionEntity(
     val contentType: MediaContentType, val lang: String, val installedAt: Long, val enabled: Boolean,
 )
 
+/** Where a repo's index files live, so two links to one repo compare equal. */
+fun repoFolder(indexUrl: String): String {
+    val u = indexUrl.trim().trimEnd('/')
+    return if (u.endsWith(".json") || u.endsWith(".pb")) u.substringBeforeLast('/') else u
+}
+
 /** A repository address that isn't https; nothing was added. */
 class InsecureRepositoryException : IOException("Moku only adds repositories over https, so nobody on the network can swap the extensions")
 
@@ -49,19 +56,28 @@ class LocalRepositoryManager(private val context: Context) {
 
     suspend fun addRepository(indexUrl: String, name: String?, contentType: MediaContentType): RepositoryEntity = withContext(Dispatchers.IO) {
         // Extensions run as code inside Moku, so where they come from has to be tamper-proof.
-        if (!indexUrl.trim().startsWith("https://", ignoreCase = true)) throw InsecureRepositoryException()
-        val id = db.writableDatabase.insertWithOnConflict(
-            "repositories", null,
-            ContentValues().apply {
-                put("indexUrl", indexUrl)
-                put("name", name)
-                put("contentType", contentType.name)
-                put("addedAt", System.currentTimeMillis())
-            },
-            SQLiteDatabase.CONFLICT_IGNORE,
-        )
-        val repo = RepositoryEntity(id, indexUrl, name, contentType, lastSyncedAt = null)
-        syncRepository(repo)
+        val url = indexUrl.trim()
+        if (!url.startsWith("https://", ignoreCase = true)) throw InsecureRepositoryException()
+        // Fetched first, so a link that doesn't work is never saved.
+        val entries = indexClient.fetchIndex(url)
+        val existing = getRepositories().firstOrNull { repoFolder(it.indexUrl) == repoFolder(url) }
+        val repo = if (existing != null) {
+            // The link just added works, so it replaces whatever the repo was stored under.
+            if (existing.indexUrl != url) db.writableDatabase.execSQL("UPDATE repositories SET indexUrl = ? WHERE id = ?", arrayOf<Any>(url, existing.id))
+            existing.copy(indexUrl = url)
+        } else {
+            val id = db.writableDatabase.insertOrThrow(
+                "repositories", null,
+                ContentValues().apply {
+                    put("indexUrl", url)
+                    put("name", name)
+                    put("contentType", contentType.name)
+                    put("addedAt", System.currentTimeMillis())
+                },
+            )
+            RepositoryEntity(id, url, name, contentType, lastSyncedAt = null)
+        }
+        store(repo, entries)
     }
 
     suspend fun removeRepository(repositoryId: Long) = withContext(Dispatchers.IO) {
@@ -89,7 +105,10 @@ class LocalRepositoryManager(private val context: Context) {
 
     /** Refetches a repo's index and caches its entries — mirrors Tsunagu's `syncRepository`. */
     suspend fun syncRepository(repo: RepositoryEntity): RepositoryEntity = withContext(Dispatchers.IO) {
-        val entries = indexClient.fetchIndex(repo.indexUrl)
+        store(repo, indexClient.fetchIndex(repo.indexUrl))
+    }
+
+    private fun store(repo: RepositoryEntity, entries: List<RepoExtension>): RepositoryEntity {
         val writable = db.writableDatabase
         val now = System.currentTimeMillis()
         // One transaction: a commit per row made a large repository take seconds to save.
@@ -118,7 +137,14 @@ class LocalRepositoryManager(private val context: Context) {
         } finally {
             writable.endTransaction()
         }
-        repo.copy(lastSyncedAt = now)
+        return repo.copy(lastSyncedAt = now)
+    }
+
+    /** Refetches repos not synced within [maxAgeMs], so extension updates show without a manual refresh; true if any did. */
+    suspend fun syncStale(maxAgeMs: Long = 12 * 60 * 60 * 1000L): Boolean = withContext(Dispatchers.IO) {
+        val now = System.currentTimeMillis()
+        getRepositories().filter { now - (it.lastSyncedAt ?: 0) >= maxAgeMs }
+            .count { repo -> runCatching { syncRepository(repo) }.onFailure { Log.w("Repositories", "sync ${repo.indexUrl}", it) }.isSuccess } > 0
     }
 
     suspend fun getAvailableExtensions(repositoryId: Long): List<AvailableExtensionEntity> = withContext(Dispatchers.IO) {
