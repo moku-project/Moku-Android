@@ -84,6 +84,7 @@ fun ExtensionsScreen(onBack: () -> Unit = {}) {
     var installed by remember { mutableStateOf(emptyList<InstalledExtensionEntity>()) }
     var repositories by remember { mutableStateOf(emptyList<RepositoryEntity>()) }
     var available by remember { mutableStateOf(emptyMap<String, AvailableExtensionEntity>()) }
+    var counts by remember { mutableStateOf(emptyMap<Long, Int>()) }
     var openRepo by remember { mutableStateOf<RepositoryEntity?>(null) }
     var addingRepo by remember { mutableStateOf(false) }
     var reload by remember { mutableIntStateOf(0) }
@@ -93,7 +94,8 @@ fun ExtensionsScreen(onBack: () -> Unit = {}) {
     LaunchedEffect(reload) {
         repositories = manager.getRepositories()
         installed = manager.getInstalledExtensions()
-        available = repositories.flatMap { manager.getAvailableExtensions(it.id) }.associateBy { it.packageName }
+        available = manager.offeredForInstalled()
+        counts = manager.repositoryCounts()
     }
 
     val apkPicker = rememberLauncherForActivityResult(ActivityResultContracts.OpenDocument()) { uri: Uri? ->
@@ -144,11 +146,10 @@ fun ExtensionsScreen(onBack: () -> Unit = {}) {
                         }
                         repositories.forEachIndexed { i, repo ->
                             if (i > 0) GroupDivider()
-                            val count = available.values.count { it.repositoryId == repo.id }
                             SettingsRow(
                                 repo.title(),
                                 icon = R.drawable.ph_package_light,
-                                subtitle = "${repo.contentType.label()} · " + if (repo.lastSyncedAt == null) "Not synced yet" else "$count extensions",
+                                subtitle = "${repo.contentType.label()} · " + if (repo.lastSyncedAt == null) "Not synced yet" else "${counts[repo.id] ?: 0} extensions",
                                 chevron = true,
                             ) { openRepo = repo }
                         }
@@ -189,7 +190,8 @@ fun ExtensionsScreen(onBack: () -> Unit = {}) {
                                             }
                                         }
                                         Box(Modifier.clip(RoundedCornerShape(MokuRadius.Lg)).clickable {
-                                            scope.launch { manager.setEnabled(ext.packageName, !ext.enabled); reload++ }
+                                            installed = installed.map { if (it.packageName == ext.packageName) it.copy(enabled = !ext.enabled) else it }
+                                            scope.launch { manager.setEnabled(ext.packageName, !ext.enabled) }
                                         }) { MokuSwitch(ext.enabled) }
                                         Icon(
                                             painterResource(R.drawable.ph_trash_light),

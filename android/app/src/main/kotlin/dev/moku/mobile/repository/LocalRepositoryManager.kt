@@ -7,10 +7,10 @@ import android.database.sqlite.SQLiteDatabase
 import android.net.Uri
 import android.util.Log
 import dev.moku.mobile.backend.MediaContentType
+import dev.moku.mobile.core.AppScope
 import dev.moku.mobile.core.Core
 import dev.moku.mobile.core.CoreExtensions
 import dev.moku.mobile.extension.ExtensionInstaller
-import dev.moku.mobile.extension.ExtensionLoader
 import dev.moku.mobile.library.LocalLibraryDatabase
 import dev.moku.mobile.library.getLongOrNull
 import dev.moku.mobile.library.getStringOrNull
@@ -19,6 +19,7 @@ import dev.moku.mobile.novel.NovelPluginCache
 import dev.moku.mobile.novel.NovelPluginLoader
 import dev.moku.mobile.ui.search.SearchBackends
 import eu.kanade.tachiyomi.network.NetworkHelper
+import kotlinx.coroutines.launch
 import kotlinx.coroutines.withContext
 import kotlinx.serialization.json.buildJsonObject
 import kotlinx.serialization.json.put
@@ -90,26 +91,33 @@ class LocalRepositoryManager(private val context: Context) {
     suspend fun syncRepository(repo: RepositoryEntity): RepositoryEntity = withContext(Dispatchers.IO) {
         val entries = indexClient.fetchIndex(repo.indexUrl)
         val writable = db.writableDatabase
-        writable.delete("available_extensions", "repositoryId = ?", arrayOf(repo.id.toString()))
-        entries.forEach { e ->
-            writable.insertWithOnConflict(
-                "available_extensions", null,
-                ContentValues().apply {
-                    put("repositoryId", repo.id)
-                    put("packageName", e.packageName)
-                    put("name", e.name)
-                    put("versionName", e.versionName)
-                    put("versionCode", e.versionCode)
-                    put("lang", e.lang)
-                    put("apkUrl", e.apkUrl)
-                    put("iconUrl", e.iconUrl)
-                    put("isNsfw", if (e.isNsfw) 1 else 0)
-                },
-                SQLiteDatabase.CONFLICT_REPLACE,
-            )
-        }
         val now = System.currentTimeMillis()
-        writable.execSQL("UPDATE repositories SET lastSyncedAt = ? WHERE id = ?", arrayOf<Any>(now, repo.id))
+        // One transaction: a commit per row made a large repository take seconds to save.
+        writable.beginTransaction()
+        try {
+            writable.delete("available_extensions", "repositoryId = ?", arrayOf(repo.id.toString()))
+            entries.forEach { e ->
+                writable.insertWithOnConflict(
+                    "available_extensions", null,
+                    ContentValues().apply {
+                        put("repositoryId", repo.id)
+                        put("packageName", e.packageName)
+                        put("name", e.name)
+                        put("versionName", e.versionName)
+                        put("versionCode", e.versionCode)
+                        put("lang", e.lang)
+                        put("apkUrl", e.apkUrl)
+                        put("iconUrl", e.iconUrl)
+                        put("isNsfw", if (e.isNsfw) 1 else 0)
+                    },
+                    SQLiteDatabase.CONFLICT_REPLACE,
+                )
+            }
+            writable.execSQL("UPDATE repositories SET lastSyncedAt = ? WHERE id = ?", arrayOf<Any>(now, repo.id))
+            writable.setTransactionSuccessful()
+        } finally {
+            writable.endTransaction()
+        }
         repo.copy(lastSyncedAt = now)
     }
 
@@ -117,25 +125,36 @@ class LocalRepositoryManager(private val context: Context) {
         db.readableDatabase.query(
             "available_extensions", null, "repositoryId = ?", arrayOf(repositoryId.toString()), null, null, "name ASC",
         ).use { c ->
-            buildList {
-                while (c.moveToNext()) {
-                    add(
-                        AvailableExtensionEntity(
-                            repositoryId = c.getLongOrNull("repositoryId")!!,
-                            packageName = c.getStringOrNull("packageName")!!,
-                            name = c.getStringOrNull("name")!!,
-                            versionName = c.getStringOrNull("versionName")!!,
-                            versionCode = c.getLongOrNull("versionCode")!!,
-                            lang = c.getStringOrNull("lang")!!,
-                            apkUrl = c.getStringOrNull("apkUrl")!!,
-                            iconUrl = c.getStringOrNull("iconUrl"),
-                            isNsfw = c.getLongOrNull("isNsfw") == 1L,
-                        ),
-                    )
-                }
-            }
+            buildList { while (c.moveToNext()) add(c.toAvailable()) }
         }
     }
+
+    /** Titles each repository offers, without reading every entry. */
+    suspend fun repositoryCounts(): Map<Long, Int> = withContext(Dispatchers.IO) {
+        db.readableDatabase.rawQuery("SELECT repositoryId, COUNT(*) FROM available_extensions GROUP BY repositoryId", null).use { c ->
+            buildMap { while (c.moveToNext()) put(c.getLong(0), c.getInt(1)) }
+        }
+    }
+
+    /** What the repositories offer for each installed extension, newest version first, to tell which have updates. */
+    suspend fun offeredForInstalled(): Map<String, AvailableExtensionEntity> = withContext(Dispatchers.IO) {
+        db.readableDatabase.rawQuery(
+            "SELECT * FROM available_extensions WHERE packageName IN (SELECT packageName FROM installed_extensions) ORDER BY versionCode ASC",
+            null,
+        ).use { c -> buildMap { while (c.moveToNext()) c.toAvailable().let { put(it.packageName, it) } } }
+    }
+
+    private fun android.database.Cursor.toAvailable() = AvailableExtensionEntity(
+        repositoryId = getLongOrNull("repositoryId")!!,
+        packageName = getStringOrNull("packageName")!!,
+        name = getStringOrNull("name")!!,
+        versionName = getStringOrNull("versionName")!!,
+        versionCode = getLongOrNull("versionCode")!!,
+        lang = getStringOrNull("lang")!!,
+        apkUrl = getStringOrNull("apkUrl")!!,
+        iconUrl = getStringOrNull("iconUrl"),
+        isNsfw = getLongOrNull("isNsfw") == 1L,
+    )
 
     suspend fun installExtension(ext: AvailableExtensionEntity, contentType: MediaContentType, allowSignerChange: Boolean = false): InstalledExtensionEntity = withContext(Dispatchers.IO) {
         if (contentType == MediaContentType.NOVEL) {
@@ -208,9 +227,11 @@ class LocalRepositoryManager(private val context: Context) {
         )
         // Search kept the previous version loaded.
         SearchBackends.invalidate(installed.packageName)
-        // The phone's Tsunagu needs its own copy to sync titles from this extension; synced titles waiting on it then arrive.
-        runCatching { CoreExtensions.id(context, installed.packageName, installed.contentType) }
-            .onFailure { Log.w("LocalRepositoryManager", "couldn't hand ${installed.packageName} to the core", it) }
+        // The phone's Tsunagu needs its own copy to sync titles from this extension; the install doesn't wait on it.
+        AppScope.launch {
+            runCatching { CoreExtensions.id(context, installed.packageName, installed.contentType) }
+                .onFailure { Log.w("LocalRepositoryManager", "couldn't hand ${installed.packageName} to the core", it) }
+        }
         return installed
     }
 
@@ -255,26 +276,4 @@ class LocalRepositoryManager(private val context: Context) {
         }
     }
 
-    /** Checks the cached available-extension version against what's installed — mirrors `Extension.needsUpdate`. */
-    suspend fun checkForUpdate(packageName: String): AvailableExtensionEntity? = withContext(Dispatchers.IO) {
-        val installed = getInstalledExtensions().firstOrNull { it.packageName == packageName } ?: return@withContext null
-        db.readableDatabase.query(
-            "available_extensions", null, "packageName = ?", arrayOf(packageName), null, null, "versionCode DESC", "1",
-        ).use { c ->
-            if (!c.moveToFirst()) return@withContext null
-            val versionName = c.getStringOrNull("versionName")!!
-            if (versionName == installed.versionName) return@withContext null
-            AvailableExtensionEntity(
-                repositoryId = c.getLongOrNull("repositoryId")!!,
-                packageName = c.getStringOrNull("packageName")!!,
-                name = c.getStringOrNull("name")!!,
-                versionName = versionName,
-                versionCode = c.getLongOrNull("versionCode")!!,
-                lang = c.getStringOrNull("lang")!!,
-                apkUrl = c.getStringOrNull("apkUrl")!!,
-                iconUrl = c.getStringOrNull("iconUrl"),
-                isNsfw = c.getLongOrNull("isNsfw") == 1L,
-            )
-        }
-    }
 }
