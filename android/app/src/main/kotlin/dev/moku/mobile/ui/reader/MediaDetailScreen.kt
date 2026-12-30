@@ -976,7 +976,7 @@ private fun UnitRow(
                 Text(heading, style = MokuText.rowTitle, color = colors.textPrimary, maxLines = 1, overflow = TextOverflow.Ellipsis)
                 val meta = listOfNotNull(
                     unit.uploadedAt?.takeIf { it > 0 }?.let { DATE.format(Date(it)) },
-                    unit.group().takeIf { it.isNotBlank() },
+                    unit.group().takeIf { it.isNotBlank() && !it.equals("Unknown", ignoreCase = true) },
                 )
                 if (meta.isNotEmpty()) {
                     Text(meta.joinToString(" · "), style = MokuText.sub, color = colors.textMuted, maxLines = 1, overflow = TextOverflow.Ellipsis)
