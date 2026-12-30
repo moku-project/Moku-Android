@@ -4,7 +4,7 @@ import android.content.Context
 import android.util.Log
 import dev.moku.mobile.extension.ExtensionLoadException
 import dev.moku.mobile.extension.ExtensionLoader
-import dev.moku.mobile.extension.preferredSource
+import dev.moku.mobile.extension.extensionPackage
 import dev.moku.mobile.novel.LoadedNovelExtension
 import dev.moku.mobile.novel.NovelItem
 import dev.moku.mobile.novel.NovelPluginCache
@@ -43,7 +43,7 @@ private val RESOLUTION = Regex("""(\d{3,4})\s*[pP]""")
 
 class ExtensionHost(private val context: Context) : ExtensionServiceGrpc.ExtensionServiceImplBase() {
 
-    private class Hosted(val packageName: String, val version: String, val source: Any) {
+    private class Hosted(val id: String, val packageName: String, val version: String, val source: Any) {
         val contentType: Sandbox.ContentType
             get() = when (source) {
                 is AnimeSource -> Sandbox.ContentType.ANIME
@@ -70,8 +70,8 @@ class ExtensionHost(private val context: Context) : ExtensionServiceGrpc.Extensi
     override fun loadExtensions(request: Sandbox.LoadExtensionsRequest, out: StreamObserver<Sandbox.ExtensionList>) {
         val list = Sandbox.ExtensionList.newBuilder()
         for (toLoad in request.extensionsList) {
-            runCatching { load(File(toLoad.jarPath), toLoad.extensionId, toLoad.lang) }
-                .onSuccess { list.addExtensions(it.toProto()) }
+            runCatching { load(File(toLoad.jarPath), toLoad.extensionId) }
+                .onSuccess { hosted -> hosted.forEach { list.addExtensions(it.toProto()) } }
                 .onFailure { Log.w(TAG, "loading ${toLoad.extensionId} failed", it) }
         }
         out.reply(list.build())
@@ -82,7 +82,7 @@ class ExtensionHost(private val context: Context) : ExtensionServiceGrpc.Extensi
     }
 
     override fun unloadExtension(request: Sandbox.ExtensionRequest, out: StreamObserver<Sandbox.Empty>) {
-        loaded.remove(request.extensionId)
+        loaded.keys.removeAll { extensionPackage(it) == request.extensionId }
         copyOf(request.extensionId).apply { setWritable(true, false); delete() }
         out.reply(Sandbox.Empty.getDefaultInstance())
     }
@@ -93,11 +93,11 @@ class ExtensionHost(private val context: Context) : ExtensionServiceGrpc.Extensi
         val hosted = if (file.extension == "js") {
             // A plugin's id is only known once its code has run.
             val plugin = runBlocking { NovelPluginLoader.load(context, file.nameWithoutExtension, file.readText()) }
-            Hosted(plugin.id, plugin.version, plugin).also { loaded[plugin.id] = it }
+            register(listOf(Hosted(plugin.id, plugin.id, plugin.version, plugin))).first()
         } else {
             val packageName = context.packageManager.getPackageArchiveInfo(file.absolutePath, 0)?.packageName
                 ?: throw StatusRuntimeException(Status.INVALID_ARGUMENT.withDescription("not an extension APK: ${file.name}"))
-            load(file, packageName, "")
+            load(file, packageName).first()
         }
         Sandbox.ExtensionMetadata.newBuilder()
             .setPackageName(hosted.packageName)
@@ -352,40 +352,54 @@ class ExtensionHost(private val context: Context) : ExtensionServiceGrpc.Extensi
         out.onError(unimplemented())
     }
 
-    private fun load(apk: File, extensionId: String, lang: String): Hosted {
-        if (apk.extension == "js") {
-            val plugin = runBlocking { NovelPluginLoader.load(context, extensionId, apk.readText()) }
-            return Hosted(extensionId, plugin.version, plugin).also { loaded[extensionId] = it }
+    // Every language of the extension, under the ids Tsunagu gives them.
+    private fun load(file: File, packageName: String): List<Hosted> {
+        if (file.extension == "js") {
+            val plugin = runBlocking { NovelPluginLoader.load(context, packageName, file.readText()) }
+            return register(listOf(Hosted(packageName, packageName, plugin.version, plugin)))
         }
 
         // Android only loads code from files the app can't write, so each APK gets a read-only copy.
-        val copy = copyOf(extensionId)
-        if (apk != copy) {
+        val copy = copyOf(packageName)
+        if (file != copy) {
             if (copy.exists()) {
                 copy.setWritable(true, false)
                 copy.delete()
             }
-            apk.copyTo(copy)
+            file.copyTo(copy)
             copy.setWritable(false, false)
         }
 
         val hosted = try {
             val ext = ExtensionLoader.loadManga(context, copy)
-            Hosted(ext.packageName, ext.versionName, ext.sources.preferredSource(lang) { it.lang })
+            ext.languages.map { (id, source) -> Hosted(id, ext.packageName, ext.versionName, source) }
         } catch (e: ExtensionLoadException) {
             val ext = runCatching { ExtensionLoader.loadAnime(context, copy) }.getOrElse { throw e }
-            Hosted(ext.packageName, ext.versionName, ext.sources.preferredSource(lang) { (it as? AnimeCatalogueSource)?.lang.orEmpty() })
+            ext.languages.map { (id, source) -> Hosted(id, ext.packageName, ext.versionName, source) }
         }
-        loaded[extensionId] = hosted
-        return hosted
+        return register(hosted)
+    }
+
+    // The languages of one extension share its class loader, so a new copy replaces all of them.
+    private fun register(hosted: List<Hosted>): List<Hosted> = synchronized(loaded) {
+        val packageName = hosted.first().packageName
+        loaded.keys.removeAll { extensionPackage(it) == packageName }
+        hosted.forEach { loaded[it.id] = it }
+        hosted
     }
 
     private fun copyOf(packageName: String) = File(codeDir, "$packageName.apk")
 
     // The core loads an uploaded extension once; after a restart it comes back from the host's copy.
-    private fun reload(extensionId: String): Hosted? = synchronized(reloading.computeIfAbsent(extensionId) { Any() }) {
-        loaded[extensionId] ?: listOf(copyOf(extensionId), NovelPluginCache.file(context, extensionId)).firstOrNull { it.exists() }?.let { file ->
-            runCatching { load(file, extensionId, "") }.onFailure { Log.w(TAG, "reloading $extensionId failed", it) }.getOrNull()
+    private fun reload(extensionId: String): Hosted? {
+        val packageName = extensionPackage(extensionId)
+        synchronized(reloading.computeIfAbsent(packageName) { Any() }) {
+            if (loaded.keys.none { extensionPackage(it) == packageName }) {
+                listOf(copyOf(packageName), NovelPluginCache.file(context, packageName)).firstOrNull { it.exists() }?.let { file ->
+                    runCatching { load(file, packageName) }.onFailure { Log.w(TAG, "reloading $packageName failed", it) }
+                }
+            }
+            return loaded[extensionId]
         }
     }
 
@@ -459,7 +473,7 @@ class ExtensionHost(private val context: Context) : ExtensionServiceGrpc.Extensi
 
     private fun Hosted.toProto(): Sandbox.Extension =
         Sandbox.Extension.newBuilder()
-            .setId(packageName)
+            .setId(id)
             .setName(packageName)
             .setVersion(version)
             .setContentType(contentType)

@@ -4,6 +4,7 @@ import android.content.Context
 import dev.moku.mobile.extension.ExtensionInstaller
 import dev.moku.mobile.extension.ExtensionLoader
 import dev.moku.mobile.extension.RuntimeBootstrap
+import dev.moku.mobile.extension.extensionPackage
 import dev.moku.mobile.novel.NovelPluginCache
 import dev.moku.mobile.novel.NovelPluginLoader
 import dev.moku.mobile.remote.RemoteTsunaguBackend
@@ -11,7 +12,7 @@ import dev.moku.mobile.remote.ServerSession
 import dev.moku.mobile.sync.ServerOrigin
 import dev.moku.mobile.sync.ServerSources
 
-/** Rebuilds a backend from its originId, `local:<type>:<packageName>`, e.g. for a download resumed after a restart. */
+/** Rebuilds a backend from its originId, `local:<type>:<extensionId>`, e.g. for a download resumed after a restart. */
 object LocalBackendFactory {
     class UnresolvableOriginException(originId: String, message: String = "Cannot reconstruct local backend for originId=$originId") : Exception(message)
 
@@ -27,27 +28,30 @@ object LocalBackendFactory {
         }
         val parts = originId.split(":", limit = 3)
         require(parts.size == 3 && parts[0] == "local") { "Not a local originId: $originId" }
-        val (_, kind, packageName) = parts
+        val type = MediaContentType.entries.firstOrNull { it.name.lowercase() == parts[1] } ?: throw UnresolvableOriginException(originId)
+        return local(context, type, parts[2])
+    }
+
+    /** A source on the phone: [extensionId] is its extension's package, or `package#sourceId` for another language. */
+    suspend fun local(context: Context, type: MediaContentType, extensionId: String): ContentBackend {
+        val originId = "local:${type.name.lowercase()}:$extensionId"
+        val packageName = extensionPackage(extensionId)
         RuntimeBootstrap.ensure(context)
         val installer = ExtensionInstaller(context)
-
-        return when (kind) {
-            "manga" -> {
-                if (!installer.isInstalled(packageName)) throw UnresolvableOriginException(originId)
-                val loaded = ExtensionLoader.loadManga(context, installer.installedFile(packageName))
-                LocalMangaBackend(loaded.source, loaded.packageName)
+        if (type != MediaContentType.NOVEL && !installer.isInstalled(packageName)) throw UnresolvableOriginException(originId)
+        return when (type) {
+            MediaContentType.MANGA -> {
+                val source = ExtensionLoader.loadManga(context, installer.installedFile(packageName)).languages[extensionId]
+                LocalMangaBackend(source ?: throw UnresolvableOriginException(originId), extensionId)
             }
-            "anime" -> {
-                if (!installer.isInstalled(packageName)) throw UnresolvableOriginException(originId)
-                val loaded = ExtensionLoader.loadAnime(context, installer.installedFile(packageName))
-                LocalAnimeBackend(loaded.source, loaded.packageName)
+            MediaContentType.ANIME -> {
+                val source = ExtensionLoader.loadAnime(context, installer.installedFile(packageName)).languages[extensionId]
+                LocalAnimeBackend(source ?: throw UnresolvableOriginException(originId), extensionId)
             }
-            "novel" -> {
+            MediaContentType.NOVEL -> {
                 val jsCode = NovelPluginCache.load(context, packageName) ?: throw UnresolvableOriginException(originId)
-                val loaded = NovelPluginLoader.load(context, packageName, jsCode)
-                LocalNovelBackend(loaded, packageName)
+                LocalNovelBackend(NovelPluginLoader.load(context, packageName, jsCode), packageName)
             }
-            else -> throw UnresolvableOriginException(originId)
         }
     }
 }

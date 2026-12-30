@@ -12,10 +12,10 @@ import dev.moku.mobile.core.AnimeVideoLoader
 /** An anime extension running on the phone. An episode plays the source's preferred video, else its first. */
 class LocalAnimeBackend(
     private val source: AnimeSource,
-    packageName: String,
+    extensionId: String,
 ) : ContentBackend {
 
-    override val originId: String = "local:anime:$packageName"
+    override val originId: String = "local:anime:$extensionId"
     override val displayName: String = source.name
     override val contentType: MediaContentType = MediaContentType.ANIME
 

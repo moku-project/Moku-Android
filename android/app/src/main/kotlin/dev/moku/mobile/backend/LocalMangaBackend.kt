@@ -11,10 +11,10 @@ import eu.kanade.tachiyomi.source.online.HttpSource
 /** A manga extension running on the phone. Titles and chapters are keyed by the source's own url. */
 class LocalMangaBackend(
     private val source: Source,
-    packageName: String,
+    extensionId: String,
 ) : ContentBackend {
 
-    override val originId: String = "local:manga:$packageName"
+    override val originId: String = "local:manga:$extensionId"
     override val displayName: String = source.name
     override val contentType: MediaContentType = MediaContentType.MANGA
 

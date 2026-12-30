@@ -5,14 +5,12 @@ import android.content.pm.PackageInfo
 import android.content.pm.PackageManager
 import android.os.Build
 import dalvik.system.DexClassLoader
-import eu.kanade.tachiyomi.animesource.AnimeCatalogueSource
 import eu.kanade.tachiyomi.animesource.AnimeSource
 import eu.kanade.tachiyomi.animesource.AnimeSourceFactory
 import eu.kanade.tachiyomi.source.Source
 import eu.kanade.tachiyomi.source.SourceFactory
 import java.io.File
 import java.security.MessageDigest
-import java.util.Locale
 
 private const val MANGA_EXTENSION_FEATURE = "tachiyomi.extension"
 private const val METADATA_MANGA_SOURCE_CLASS = "tachiyomi.extension.class"
@@ -27,8 +25,7 @@ data class LoadedMangaExtension(
     val signingFingerprint: String,
     val sources: List<Source>,
 ) {
-    /** The source the app uses from this extension; see [preferredSource]. */
-    val source: Source get() = sources.preferredSource { it.lang }
+    val languages: Map<String, Source> get() = sources.byExtensionId(packageName, { it.lang }, { it.id })
 }
 
 data class LoadedAnimeExtension(
@@ -37,22 +34,17 @@ data class LoadedAnimeExtension(
     val signingFingerprint: String,
     val sources: List<AnimeSource>,
 ) {
-    val source: AnimeSource get() = sources.preferredSource { (it as? AnimeCatalogueSource)?.lang.orEmpty() }
+    val languages: Map<String, AnimeSource> get() = sources.byExtensionId(packageName, { it.lang }, { it.id })
 }
 
-/**
- * Picks one source of a multi-language extension: [wanted], then the phone's language, English, "all", the first.
- * Every caller must pick the same way, since a saved title only records its extension.
- */
-internal fun <T> List<T>.preferredSource(wanted: String = "", langOf: (T) -> String): T {
-    val device = Locale.getDefault().language
-    fun matches(lang: String, want: String) = want.isNotEmpty() && (lang.equals(want, true) || lang.startsWith("$want-", true))
-    return firstOrNull { matches(langOf(it), wanted) }
-        ?: firstOrNull { matches(langOf(it), device) }
-        ?: firstOrNull { langOf(it) == "en" }
-        ?: firstOrNull { langOf(it) == "all" || langOf(it) == "multi" }
-        ?: first()
+// Tsunagu's ids: English (else the first) gets the package and other languages `package#sourceId`, the same on every device.
+internal fun <T> List<T>.byExtensionId(packageName: String, lang: (T) -> String, id: (T) -> Long): Map<String, T> {
+    val first = firstOrNull { lang(it) == "en" } ?: first()
+    return mapOf(packageName to first) + (this - first).associateBy { "$packageName#${id(it)}" }
 }
+
+/** The extension a source id from [byExtensionId] belongs to. */
+internal fun extensionPackage(extensionId: String): String = extensionId.substringBefore('#')
 
 /** Loads extension APKs from app-private storage with a DexClassLoader; they're never installed through Android. */
 object ExtensionLoader {
