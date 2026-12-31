@@ -1,7 +1,6 @@
 package dev.moku.mobile.remote
 
 import kotlinx.serialization.json.add
-import kotlinx.serialization.json.buildJsonArray
 import kotlinx.serialization.json.buildJsonObject
 import kotlinx.serialization.json.contentOrNull
 import kotlinx.serialization.json.jsonArray
@@ -113,37 +112,6 @@ class RemoteTrackingRepository(private val client: TsunaguClient) {
             buildJsonObject { put("mediaId", mediaId) },
         )
     }
-
-    suspend fun createTrackerStub(trackerKey: String, remoteId: String, contentType: String, title: String, coverUrl: String? = null): String {
-        val data = client.query(
-            """mutation CreateStub(${'$'}key: String!, ${'$'}remoteId: String!, ${'$'}contentType: ContentType!, ${'$'}title: String!, ${'$'}coverUrl: String) {
-                createTrackerStub(trackerKey: ${'$'}key, remoteId: ${'$'}remoteId, contentType: ${'$'}contentType, title: ${'$'}title, coverUrl: ${'$'}coverUrl) { id }
-            }""",
-            buildJsonObject {
-                put("key", trackerKey); put("remoteId", remoteId); put("contentType", contentType)
-                put("title", title); coverUrl?.let { put("coverUrl", it) }
-            },
-        )
-        return data["createTrackerStub"]!!.jsonObject.str("id")
-    }
-
-    suspend fun getTrackerLibrary(trackerKey: String, contentType: String, statuses: List<String>? = null): List<TrackerLibraryEntry> {
-        val data = client.query(
-            """query TrackerLibrary(${'$'}key: String!, ${'$'}contentType: ContentType!, ${'$'}statuses: [String!]) {
-                trackerLibrary(trackerKey: ${'$'}key, contentType: ${'$'}contentType, statuses: ${'$'}statuses) {
-                    remoteId title status progress coverUrl
-                }
-            }""",
-            buildJsonObject {
-                put("key", trackerKey); put("contentType", contentType)
-                statuses?.let { put("statuses", buildJsonArray { it.forEach { s -> add(s) } }) }
-            },
-        )
-        return data["trackerLibrary"]!!.jsonArray.map {
-            val o = it.jsonObject
-            TrackerLibraryEntry(remoteId = o.str("remoteId"), title = o.str("title"), status = o.strOrNull("status"))
-        }
-    }
 }
 
 data class Tracker(
@@ -157,4 +125,3 @@ data class Tracker(
 )
 
 data class TrackSearchResult(val remoteId: String, val title: String, val url: String, val coverUrl: String?)
-data class TrackerLibraryEntry(val remoteId: String, val title: String, val status: String?)
