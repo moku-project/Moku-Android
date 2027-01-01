@@ -527,6 +527,10 @@ private fun AboutPage(onBack: () -> Unit) {
             updatesGroup()
             item {
                 SettingsGroup {
+                    SettingsRow("Website", icon = R.drawable.ph_globe, subtitle = "moku-project.github.io", chevron = true) {
+                        open("https://moku-project.github.io")
+                    }
+                    GroupDivider()
                     SettingsRow("Source code", icon = R.drawable.ph_github_logo, subtitle = "moku-project/Moku-Android", chevron = true) {
                         open("https://github.com/moku-project/Moku-Android")
                     }
